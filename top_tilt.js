@@ -108,12 +108,13 @@ function render3d(c, W, H) {
   const u = Math.min(W, H) / 26, vc = Math.max(0, car.vx), L = daylight(), season = seasonAt(car.x);
   LAT.camK = (LAT.camK ?? 0) + (clamp(vc / 50, 0, 1) - (LAT.camK ?? 0)) * 0.03;
   // камера смотрит на точку чуть впереди машины под 60°; машина у нижней трети экрана, с ростом скорости камера поднимается
-  const th = TILT.deg * Math.PI / 180, K = LAT.camK; let Hc = H * 0.66; const f = Math.min(H * 0.9, W * 1.9);
-  const h = f * 1.9 / (1.155 * 0.058 * W) * (1 + 0.6 * K) * (TILT.hMul || 1), lead = 4 + 10 * K;
+  // широкий экран: камера положе (48°) и выше, видно дальше
+  const wide = W > H * 1.05, th = (wide ? 48 : TILT.deg) * Math.PI / 180, K = LAT.camK; let Hc = H * 0.66; const f = Math.min(H * 0.9, W * 1.9);
+  const h = f * 1.9 / (1.155 * 0.058 * W) * (1 + 0.6 * K) * (TILT.hMul || (wide ? 1.6 : 1)), lead = 4 + 10 * K;
   const s0 = car.x, camS = s0 + lead - h / Math.tan(th), camX = LAT.X * 0.6 + cx(s0) * 0.4;
   TCAM = { W, H, f, h, camS, camX, Hc, cos: Math.cos(th), sin: Math.sin(th) };
   // машина всегда выше нижней панели (педали и прибор): сдвигаем точку взгляда, пока корма машины не встанет на нужную строку
-  { const yT = TILT.carY ? H * TILT.carY : Math.min(H * 0.8, H - 17 * hudUnit()); for (let it = 0; it < 3; it++) { const p = tiltProj(LAT.X, s0 - 2.4, 0); if (!p) break; const dy = yT - p.y; if (dy > 0 && it === 0) break; Hc += dy; TCAM.Hc = Hc; } }
+  { const yT = TILT.carY ? H * TILT.carY : wide && DESK ? H * 0.86 : Math.min(H * 0.8, H - 17 * hudUnit()); for (let it = 0; it < 3; it++) { const p = tiltProj(LAT.X, s0 - 2.4, 0); if (!p) break; const dy = yT - p.y; if (dy > 0 && it === 0) break; Hc += dy; TCAM.Hc = Hc; } }
   // пределы буфера сверху: от нижней строки экрана до дальней видимой
   const aTop = th + Math.atan((0 - Hc) / f), aBot = th + Math.atan((H - Hc) / f);
   const sFar = Math.min(s0 + 150, camS + h / Math.tan(Math.max(aTop, 0.12))), sNear = camS + h / Math.tan(aBot) - 3;

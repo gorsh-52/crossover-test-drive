@@ -472,7 +472,7 @@ stepGame = function (dt, inp) {
 function render90(c, W, H) {
   const u = Math.min(W, H) / 26, base = Math.min(W / 34, H / 50), vc = Math.max(0, car.vx), want = base / (1 + Math.pow(vc / 26, 1.15));
   ppmS = ppmS ? ppmS + (want - ppmS) * 0.035 : want; LAT.camK = (LAT.camK ?? 0) + (clamp(vc / 50, 0, 1) - (LAT.camK ?? 0)) * 0.03;
-  const ppm = ppmS, s0 = car.x, carSY = Math.min(H * (0.72 + 0.12 * LAT.camK), H - 17 * hudUnit()), L = daylight(), season = seasonAt(s0);
+  const ppm = ppmS, s0 = car.x, carSY = DESK ? H * (0.74 + 0.1 * LAT.camK) : Math.min(H * (0.72 + 0.12 * LAT.camK), H - 17 * hudUnit()), L = daylight(), season = seasonAt(s0);
   const camX = LAT.X * 0.6 + cx(s0) * 0.4;
   const SX = (X) => W / 2 + (X - camX) * ppm, SYs = (s) => carSY - (s - s0) * ppm;
   // земля, поля, обочины, дорога, река
@@ -625,6 +625,8 @@ bindKeys({ ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', Arrow
   { Digit1: 'drive', Digit2: 'drive', Space: 'drive', KeyM: 'mute', KeyR: 'restart', KeyC: 'cam' });
 // ===== HUD: стеклянные чипы сверху, круглый прибор внизу между педалями =====
 // единица интерфейса от CSS-пикселей: на телефоне ~10 px, на большом экране не больше 13, на маленьком не меньше 8
+// компьютер с мышью: педали не нужны (клавиатура), прибор в левом нижнем углу
+const DESK = typeof matchMedia === 'function' && matchMedia('(hover: hover) and (pointer: fine)').matches;
 function hudUnit() { const cssU = clamp(Math.min(innerWidth, innerHeight * 0.5) / 32, 10, 15); document.documentElement.style.setProperty('--u', cssU + 'px'); return cssU * (DPR || 1); }
 const HUD = { rr(c, x, y, w, h, r) { c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); },
   glass(c, x, y, w, h, r, a = 0.38) { c.fillStyle = `rgba(12,14,18,${a})`; HUD.rr(c, x, y, w, h, r); c.fill(); },
@@ -654,8 +656,9 @@ function drawHUDTop(c, W, H) {
   if (GAME.msgT > 0) { c.font = `700 ${1.3 * u}px system-ui`; const lines = wrapLines(c, GAME.msg, W * 0.8), lw = Math.max(...lines.map(l => c.measureText(l).width)) + 2.4 * u, lh = 1.8 * u, bh = lines.length * lh + 1.0 * u, by = Math.max(H * 0.3, 28.6 * u);
     c.globalAlpha = Math.min(1, GAME.msgT * 3); HUD.glass(c, W / 2 - lw / 2, by, lw, bh, 1.2 * u, 0.55); lines.forEach((l, i) => HUD.txt(c, l, W / 2, by + 0.5 * u + lh * (i + 0.5), 1.3 * u, '#fff', 700, 'center')); c.globalAlpha = 1; }
   // круглый прибор внизу по центру: скорость, передача, обороты, привод
-  const R = 3.0 * u, gx = W / 2, gy = H - 6.6 * u;
-  HUD.txt(c, Math.max(0, Math.floor(car.x)) + ' / ' + TRACK_LEN + ' м · ' + SURF[ENVT.surface(car.x)].name + ' · ' + clock() + ' · ' + W_NAME[ENV.weather], gx, gy - R - 1.5 * u, 0.8 * u, 'rgba(255,255,255,.9)', 600, 'center');
+  const R = 3.0 * u, gx = DESK ? L + R + 0.8 * u : W / 2, gy = DESK ? H - R - 2.2 * u : H - 6.6 * u;
+  if (DESK) HUD.txt(c, Math.max(0, Math.floor(car.x)) + ' / ' + TRACK_LEN + ' м · ' + SURF[ENVT.surface(car.x)].name + ' · ' + clock() + ' · ' + W_NAME[ENV.weather], gx + R + 1.6 * u, gy + R - 0.3 * u, 0.8 * u, 'rgba(255,255,255,.9)', 600, 'left');
+  else HUD.txt(c, Math.max(0, Math.floor(car.x)) + ' / ' + TRACK_LEN + ' м · ' + SURF[ENVT.surface(car.x)].name + ' · ' + clock() + ' · ' + W_NAME[ENV.weather], gx, gy - R - 1.5 * u, 0.8 * u, 'rgba(255,255,255,.9)', 600, 'center');
   HUD.glass(c, gx - R - 0.6 * u, gy - R - 0.6 * u, 2 * R + 1.2 * u, 2 * R + 1.2 * u, R + 0.6 * u, 0.45);
   const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25, rv = clamp(car.rpm / 7000, 0, 1); c.lineCap = 'round'; c.lineWidth = 0.5 * u;
   c.strokeStyle = 'rgba(255,255,255,.16)'; c.beginPath(); c.arc(gx, gy, R - 0.25 * u, a0, a1); c.stroke();
