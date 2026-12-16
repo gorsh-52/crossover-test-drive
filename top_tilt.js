@@ -55,8 +55,8 @@ function planeAt(c, X, s, yaw, z, fn) {
 function quad(c, pts, fill) { if (pts.some(p => !p)) return; c.fillStyle = fill; c.beginPath(); pts.forEach(p => c.lineTo(p.x, p.y)); c.closePath(); c.fill(); }
 // G — призрак лучшего заезда: та же машина без повреждений, грязи и колёсных эффектов
 function drawMyCar3D(c, G) {
-  const hAir = G ? 0 : Math.max(0, car.y - ground(car.x) - 0.62), yaw = G ? G.yaw : LAT.psi, X = G ? G.X : LAT.X, s = G ? G.x : car.x, z0 = 0.32 + hAir - GAME.zones.under * 0.12, zS = 1.0 + hAir - GAME.zones.under * 0.12, zR = 1.62 + hAir - GAME.zones.under * 0.12 - GAME.zones.roof * 0.4;
-  const Z = GAME.zones, col = GAME.color, fC = Z.front * 0.45, rC = Z.rear * 0.35;
+  const hAir = G ? 0 : Math.max(0, car.y - ground(car.x) - 0.62), yaw = G ? G.yaw : LAT.psi, X = G ? G.X : LAT.X, s = G ? G.x : car.x, z0 = 0.32 + hAir - GAME.zones.under * 0.12, zS = 1.0 + hAir - GAME.zones.under * 0.12, zR = 1.62 + hAir - GAME.zones.under * 0.12 - GAME.zones.roof * 0.6;
+  const Z = GAME.zones, col = GAME.color, fC = Z.front * 0.85, rC = Z.rear * 0.7;   // смятие заметнее: перед до 85 см, зад до 70
   const fw = [Math.sin(yaw), Math.cos(yaw)], rt = [Math.cos(yaw), -Math.sin(yaw)];
   const L = (fx, rx, z) => tiltProj(X + fw[0] * fx + rt[0] * rx, s + fw[1] * fx + rt[1] * rx, z);
   // нижний кузов: до линии плеча
@@ -76,7 +76,7 @@ function drawMyCar3D(c, G) {
   }
   // контур нижнего кузова: перед и зад укорочены, бока вдавлены посередине по ударам; углы скруглены фасками,
   // корма к плечу заваливается вперёд (inR), чтобы зад под скатом крыши не был отрубленной стенкой
-  const dL = Z.left * 0.32, dR = Z.right * 0.32, mid = -0.05, cxm = (front + rear) / 2, chF = 0.22, chR = 0.3, inR = 0.26, inF = 0.1;
+  const dL = Z.left * 0.5, dR = Z.right * 0.5, mid = -0.05, cxm = (front + rear) / 2, chF = 0.22, chR = 0.3, inR = 0.26, inF = 0.1;
   const P = [[front, -wb + chF], [front, wb - chF], [front - chF, wb], [mid, wb - dR], [rear + chR, wb], [rear, wb - chR], [rear, -wb + chR], [rear + chR, -wb], [mid, -wb + dL], [front - chF, -wb]];
   const topX = (a) => a <= rear + chR + 0.01 ? a + inR * (a === rear ? 1 : 0.6) : a >= front - chF - 0.01 ? a - inF * (a === front ? 1 : 0.6) : a;
   const PT = P.map(([a, b]) => [topX(a), b * (Math.abs(b) > wb - 0.01 ? 0.97 : 1)]);
@@ -125,6 +125,7 @@ function drawMyCar3D(c, G) {
   return L(1.8, 0, zS + 0.1);
 }
 function render3d(c, W, H) {
+  treeWarmStep(GAME.running ? 3 : 12);
   // качество подстраивается под телефон: если кадр дольше 24 мс, проецируем реже и буфер мельче
   const now = performance.now(); if (TILT.last) { const iv = now - TILT.last; TILT.ema = TILT.ema ? TILT.ema * 0.95 + iv * 0.05 : iv; if (TILT.ema > 24 && TILT.q < 2) { TILT.q++; TILT.ema = 17; } else if (TILT.ema < 15 && TILT.q > 0) { TILT.q--; TILT.ema = 20; } } TILT.last = now; TILT.q = TILT.q || 0;
   const u = Math.min(W, H) / 26, vc = Math.max(0, car.vx), L = daylight(), season = seasonAt(car.x);
@@ -169,7 +170,7 @@ function render3d(c, W, H) {
     const d = h / Math.tan(a), s = camS + d; if (s > sFar) continue;
     const zc = d * TCAM.cos + h * TCAM.sin, hw = (W / 2) * zc / f, sy = carSYo - (s - s0) * ppmo; if (sy < 0 || sy > Ho - 1) continue;
     c.drawImage(o, Wo / 2 - hw * ppmo, sy, 2 * hw * ppmo, 1, 0, y, W, step + 0.6);
-    const fg = clamp((s - s0 - (sFar - s0) * 0.55) / ((sFar - s0) * 0.45), 0, 1); if (fg > 0) { c.fillStyle = `rgba(${fogC},${fg})`; c.fillRect(0, y, W, step + 0.6); }
+    const fg = clamp((s - s0 - (sFar - s0) * 0.86) / ((sFar - s0) * 0.14), 0, 1) * 0.4; if (fg > 0.01) { c.fillStyle = `rgba(${fogC},${fg})`; c.fillRect(0, y, W, step + 0.6); }   // лёгкая дымка только у самого края
   }
   // объекты от дальних к ближним
   const objs = [], blinkOn = (GAME.t % 0.8) < 0.4; TILT.maxPx = 0;
@@ -198,8 +199,8 @@ function render3d(c, W, H) {
   const pc = tiltProj(LAT.X, car.x, 0); let hood = null; if (pc) objs.push({ z: pc.zc, f: () => { hood = drawMyCar3D(c); } }); ghostDraw(objs, c);
   emitSmoke3D(objs, c);
   objs.sort((a, b) => b.z - a.z);
-  { const zA = (s0 + (sFar - s0) * 0.5 - camS) * TCAM.cos + h * TCAM.sin, zB = (sFar - 1 - camS) * TCAM.cos + h * TCAM.sin;
-    for (const ob of objs) { const a = 1 - clamp((ob.z - zA) / Math.max(1, zB - zA), 0, 1); if (a <= 0.02) continue; c.globalAlpha = a; ob.f(); c.globalAlpha = 1; } }
+  { const zA = (s0 + (sFar - s0) * 0.86 - camS) * TCAM.cos + h * TCAM.sin, zB = (sFar - 1 - camS) * TCAM.cos + h * TCAM.sin;
+    for (const ob of objs) { const a = 1 - 0.7 * clamp((ob.z - zA) / Math.max(1, zB - zA), 0, 1); if (a <= 0.02) continue; c.globalAlpha = a; ob.f(); c.globalAlpha = 1; } }
   TILT.minZ = objs.length ? Math.min(...objs.map(o => o.z)) : 99; TILT.nObj = objs.length;
   // осадки, туман, ночь, вспышка, панель
   if (ENV.weather === 'snow' && ENV.wInt > 0.05) {
@@ -228,7 +229,33 @@ function emitSmoke3D(objs, c) {
   for (let i = SMOKE3.length - 1; i >= 0; i--) if (SMOKE3[i].life <= 0) SMOKE3.splice(i, 1);
   for (const p of SMOKE3) { const q = tiltProj(p.X, p.s, p.z); if (!q || q.zc < 4) continue; objs.push({ z: q.zc, f: () => { const k = p.col; c.fillStyle = `rgba(${k[0]},${k[1]},${k[2]},${0.26 * p.life / 1.6})`; c.beginPath(); c.arc(q.x, q.y, p.r * q.k, 0, 7); c.fill(); } }); }
 }
-function drawTree3D(c, t, p) {
+// деревья стопкой срезов: крона породы и сезона рисуется 16 слоями по высоте, снизу темнее — объём вместо плоской картинки.
+// спрайт под 6 углов взгляда, между соседними углами плавный переход (без скачков), все спрайты готовятся заранее в фоне
+const TREE_S = 64, TREE_BINS = [0.5, 0.68, 0.86, 1.04, 1.22, 1.4];
+function treeShape(t) { const bush = t.kind === 2; return t.type === 0 ? { Hn: 2.18, z0: 0.12, prof: (u) => 1 - u * 0.95 } : t.type === 3 && !bush ? { Hn: 1.5, z0: 0.5, prof: (u) => Math.sin(Math.PI * (0.15 + u * 0.8)) * 0.85 } : { Hn: bush ? 0.8 : 1.45, z0: bush ? 0.02 : 0.36, prof: (u) => Math.sin(Math.PI * (0.08 + u * 0.88)) }; }
+function tree3DSprite(t, bin, build = true) {
+  const key = (t.kind === 2 ? 'b' : 't') + bin, spr = t.spr; spr.s3 = spr.s3 || {}; if (spr.s3[key] || !build) return spr.s3[key];
+  const S = TREE_S, e = TREE_BINS[bin], se = Math.sin(e), ce = Math.cos(e), sh = treeShape(t), m = 4;
+  const w = Math.ceil(S * 1.05) + m * 2, h = Math.ceil(S * (se * 1.05 + sh.Hn * ce)) + m * 2, ax = w / 2, ay = h - m - S * se * 0.52;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const q = cv.getContext('2d');
+  const tmp = document.createElement('canvas'); tmp.width = tmp.height = S; const tq = tmp.getContext('2d');
+  if (sh.z0 > 0.05) { q.strokeStyle = t.type === 1 ? '#d8d2c4' : '#4a3626'; q.lineWidth = Math.max(1.5, S * 0.05); q.beginPath(); q.moveTo(ax, ay); q.lineTo(ax, ay - sh.Hn * 0.8 * ce * S); q.stroke(); }
+  const N = 16;
+  for (let i = 0; i < N; i++) { const u = i / (N - 1), z = sh.z0 + (sh.Hn - sh.z0) * u, r = Math.max(0.05, sh.prof(u)) * 0.525;
+    tq.globalCompositeOperation = 'copy'; tq.drawImage(spr.img, 0, 0, S, S); tq.globalCompositeOperation = 'source-atop'; tq.fillStyle = `rgba(0,0,0,${(1 - u) * 0.45})`; tq.fillRect(0, 0, S, S);
+    if (u > 0.7) { tq.fillStyle = `rgba(255,250,220,${(u - 0.7) * 0.25})`; tq.fillRect(0, 0, S, S); }
+    const dw = 2 * r * S; q.save(); q.translate(ax, ay - z * ce * S); q.scale(1, se); q.rotate(i * 0.9); q.drawImage(tmp, -dw / 2, -dw / 2, dw, dw); q.restore(); }
+  return (spr.s3[key] = { cv, ax, ay, S });
+}
+// фоновая подготовка всех спрайтов деревьев: по кусочку между кадрами, чтобы не было подвисаний и «доростающих» деревьев
+const TREE_WARM = { q: null, done: false };
+function treeWarmStep(budgetMs = 6) {
+  if (TREE_WARM.done || typeof TENV === 'undefined' || !TENV) return;
+  if (!TREE_WARM.q) { TREE_WARM.q = []; for (let type = 0; type < 4; type++) for (let si = 0; si < 4; si++) for (let v = 0; v < 3; v++) for (const kind of (type === 1 || type === 2 ? [1, 2] : [1])) for (let b = 0; b < TREE_BINS.length; b++) TREE_WARM.q.push([{ type, kind, spr: TENV.trees[type][si][v] }, b]); }
+  const t0 = performance.now(); while (TREE_WARM.q.length && performance.now() - t0 < budgetMs) { const [tt, b] = TREE_WARM.q.pop(); tree3DSprite(tt, b); }
+  if (!TREE_WARM.q.length) TREE_WARM.done = true;
+}
+function drawTree3DFlat(c, t, p) {
   const conifer = t.type === 0 || t.type === 3, k = p.k, d = t.size * k * 1.1;
   if (conifer && t.type === 0) {
     const Hh = t.size * 2.4, top = tiltProj(t.X, t.s, Hh), mid = tiltProj(t.X, t.s, Hh * 0.45); if (!top) return;
@@ -239,6 +266,14 @@ function drawTree3D(c, t, p) {
     if (t.kind !== 2) { c.strokeStyle = t.type === 1 ? '#d8d2c4' : '#4a3626'; c.lineWidth = Math.max(1, 0.22 * k); c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(cr.x, cr.y); c.stroke(); }
     c.drawImage(t.spr.img, cr.x - d / 2, cr.y - d * 0.45, d, d * 0.9);
   }
+}
+function drawTree3D(c, t, p) {
+  const dx = t.X - TCAM.camX, ds = t.s - TCAM.camS, e = Math.atan2(TCAM.h, Math.hypot(dx, ds));
+  const fb = clamp((e - TREE_BINS[0]) / (TREE_BINS[1] - TREE_BINS[0]), 0, TREE_BINS.length - 1), b0 = Math.floor(fb), b1 = Math.min(TREE_BINS.length - 1, b0 + 1), w1 = fb - b0;
+  const s0 = tree3DSprite(t, b0, false), s1 = tree3DSprite(t, b1, false);
+  if (!s0 && !s1) return drawTree3DFlat(c, t, p);
+  const draw = (sp, a) => { if (!sp || a < 0.02) return; const k = p.k * t.size * 1.1 / sp.S, ga = c.globalAlpha; c.globalAlpha = ga * a; c.drawImage(sp.cv, p.x - sp.ax * k, p.y - sp.ay * k, sp.cv.width * k, sp.cv.height * k); c.globalAlpha = ga; };
+  if (s0 && s1) { draw(s0, 1); draw(s1, w1); } else draw(s0 || s1, 1);
 }
 function drawSign3D(c, X, s, kd, nm) {
   const kn = GAME.knock && GAME.knock[kd + s], b = tiltProj(X, s, 0), tp = kn ? tiltProj(X + kn.side * 2.1, s + 0.9, 0.12) : tiltProj(X, s, 3.4); if (!b || !tp) return; const k = tp.k, r = 1.1 * k;   // знаки крупнее реальных (щит 2,2 м), чтобы читались с высоты камеры

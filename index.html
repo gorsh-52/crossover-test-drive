@@ -47,6 +47,7 @@ html,body{position:fixed;inset:0;overscroll-behavior:none}
 <div class="btn ped" data-act="left" style="left:calc(var(--u)*0.9);bottom:calc(var(--u)*2 + env(safe-area-inset-bottom));width:calc(var(--u)*5.5);height:calc(var(--u)*8.5);font-size:calc(var(--u)*2.2)">◀</div>
 <div class="btn ped" data-act="right" style="left:calc(var(--u)*6.8);bottom:calc(var(--u)*2 + env(safe-area-inset-bottom));width:calc(var(--u)*5.5);height:calc(var(--u)*8.5);font-size:calc(var(--u)*2.2)">▶</div>
 <div class="btn ped" data-act="brake" style="right:calc(var(--u)*6.8);bottom:calc(var(--u)*2 + env(safe-area-inset-bottom));width:calc(var(--u)*5.5);height:calc(var(--u)*6.5);font-size:calc(var(--u)*0.95)">ТОРМОЗ</div>
+<div class="btn ped" data-act="hand" style="right:calc(var(--u)*6.8);bottom:calc(var(--u)*9.3 + env(safe-area-inset-bottom));width:calc(var(--u)*5.5);height:calc(var(--u)*3.2);font-size:calc(var(--u)*0.85)">РУЧНИК</div>
 <div class="btn ped" data-act="gas" style="right:calc(var(--u)*0.9);bottom:calc(var(--u)*2 + env(safe-area-inset-bottom));width:calc(var(--u)*5.5);height:calc(var(--u)*10.5);font-size:calc(var(--u)*1.3)">ГАЗ</div>
 <div class="btn chip" data-act="drive" style="right:calc(var(--u)*0.9 + env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + var(--u)*8.6)">4×4</div>
 <div class="btn chip" data-act="mute" style="right:calc(var(--u)*0.9 + env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + var(--u)*12.4)">🔊</div>
@@ -65,7 +66,7 @@ html,body{position:fixed;inset:0;overscroll-behavior:none}
   <div style="display:flex;gap:1.2vh;flex-wrap:wrap;justify-content:center"><button class="small" id="trkMode"></button><button class="small" id="trkNew">Другая трасса</button></div>
   <div style="display:flex;gap:1.2vh;flex-wrap:wrap;justify-content:center"><button class="small" id="trkDaily">Трасса дня</button><button class="small" id="trkDiff">Сложность</button></div>
   <p class="hint" id="trkBest"></p>
-  <p class="hint">Трасса 3 км от осени к зиме собирается заново: асфальт, грязь, броды, деревни, город, пост ДПС, камеры и полиция. Бензин тратится быстрее на высоких оборотах, канистры на трассе. Разбитая машина, пустой бак или 5 с перекрута — сход.<br>Коробка автомат. Кнопка 60°/90° меняет угол камеры. Клавиатура: ↑ газ, ↓ тормоз, ←/→ руль, пробел привод, M звук, R заново, C угол камеры.</p>
+  <p class="hint">Трасса 3 км от осени к зиме собирается заново: асфальт, грязь, броды, деревни, город, пост ДПС, камеры и полиция. Бензин тратится быстрее на высоких оборотах, канистры на трассе. Разбитая машина, пустой бак или 5 с перекрута — сход.<br>Коробка автомат. Кнопка 60°/90° меняет угол камеры. Клавиатура: ↑ газ, ↓ тормоз, ←/→ руль, пробел ручник, F полный привод, K круиз, M звук, R заново, C угол камеры.</p>
   <button class="small" onclick="goFull()">Во весь экран</button>
 </div>
 <div class="ov" id="finish" style="display:none">
@@ -517,7 +518,7 @@ function stepWear(dt, land) {
 function toggleDrive() { if (!GAME.running || GAME.done) return; car.drive = car.drive === 'fwd' ? 'awd' : 'fwd'; { const b = document.querySelector('[data-act=drive]'); if (b) b.classList.toggle('awd', car.drive === 'awd'); } say(car.drive === 'awd' ? 'Полный привод' : 'Передний привод', 1); }
 
 // ---------- ввод ----------
-const INP = { gas: false, brake: false, left: false, right: false };
+const INP = { gas: false, brake: false, left: false, right: false, hand: false };
 // iOS игнорирует запрет масштаба: щипок двумя пальцами (газ + руль) увеличивал страницу, и игра уезжала за край. Глушим жесты и прокрутку
 document.addEventListener('gesturestart', (e) => e.preventDefault()); document.addEventListener('gesturechange', (e) => e.preventDefault()); document.addEventListener('gestureend', (e) => e.preventDefault());
 document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 || !e.target.closest || !e.target.closest('.ov')) e.preventDefault(); }, { passive: false });
@@ -1381,7 +1382,7 @@ function pushObjects3D(c, objs, sNear, sFar, vis) {
     // высокие дома у камеры ниже и полупрозрачные, чтобы не закрывали дорогу и машину
     let hE = o.h, alpha = 1;
     if (o.h > 5) {
-      hE = Math.min(o.h, 9, Math.max(4, (p.zc - 6) * 0.35));
+      hE = Math.min(o.h, 7.5);   // высота постоянная: раньше дома «росли» по мере удаления и тянулись по экрану длинными плитами
       const tq = tiltProj(X, o.s, hE), rp = tiltProj(cx(o.s), o.s, 0), me = tiltProj(LAT.X, car.x, 0);
       if (tq && rp && Math.abs(tq.x - rp.x) < (halfAt(o.s) + 3) * rp.k) alpha = 0.5;
       if (me && tq && tq.y < me.y && p.y > me.y - 20) alpha = Math.min(alpha, 0.4);
@@ -1469,8 +1470,8 @@ function planeAt(c, X, s, yaw, z, fn) {
 function quad(c, pts, fill) { if (pts.some(p => !p)) return; c.fillStyle = fill; c.beginPath(); pts.forEach(p => c.lineTo(p.x, p.y)); c.closePath(); c.fill(); }
 // G — призрак лучшего заезда: та же машина без повреждений, грязи и колёсных эффектов
 function drawMyCar3D(c, G) {
-  const hAir = G ? 0 : Math.max(0, car.y - ground(car.x) - 0.62), yaw = G ? G.yaw : LAT.psi, X = G ? G.X : LAT.X, s = G ? G.x : car.x, z0 = 0.32 + hAir - GAME.zones.under * 0.12, zS = 1.0 + hAir - GAME.zones.under * 0.12, zR = 1.62 + hAir - GAME.zones.under * 0.12 - GAME.zones.roof * 0.4;
-  const Z = GAME.zones, col = GAME.color, fC = Z.front * 0.45, rC = Z.rear * 0.35;
+  const hAir = G ? 0 : Math.max(0, car.y - ground(car.x) - 0.62), yaw = G ? G.yaw : LAT.psi, X = G ? G.X : LAT.X, s = G ? G.x : car.x, z0 = 0.32 + hAir - GAME.zones.under * 0.12, zS = 1.0 + hAir - GAME.zones.under * 0.12, zR = 1.62 + hAir - GAME.zones.under * 0.12 - GAME.zones.roof * 0.6;
+  const Z = GAME.zones, col = GAME.color, fC = Z.front * 0.85, rC = Z.rear * 0.7;   // смятие заметнее: перед до 85 см, зад до 70
   const fw = [Math.sin(yaw), Math.cos(yaw)], rt = [Math.cos(yaw), -Math.sin(yaw)];
   const L = (fx, rx, z) => tiltProj(X + fw[0] * fx + rt[0] * rx, s + fw[1] * fx + rt[1] * rx, z);
   // нижний кузов: до линии плеча
@@ -1490,7 +1491,7 @@ function drawMyCar3D(c, G) {
   }
   // контур нижнего кузова: перед и зад укорочены, бока вдавлены посередине по ударам; углы скруглены фасками,
   // корма к плечу заваливается вперёд (inR), чтобы зад под скатом крыши не был отрубленной стенкой
-  const dL = Z.left * 0.32, dR = Z.right * 0.32, mid = -0.05, cxm = (front + rear) / 2, chF = 0.22, chR = 0.3, inR = 0.26, inF = 0.1;
+  const dL = Z.left * 0.5, dR = Z.right * 0.5, mid = -0.05, cxm = (front + rear) / 2, chF = 0.22, chR = 0.3, inR = 0.26, inF = 0.1;
   const P = [[front, -wb + chF], [front, wb - chF], [front - chF, wb], [mid, wb - dR], [rear + chR, wb], [rear, wb - chR], [rear, -wb + chR], [rear + chR, -wb], [mid, -wb + dL], [front - chF, -wb]];
   const topX = (a) => a <= rear + chR + 0.01 ? a + inR * (a === rear ? 1 : 0.6) : a >= front - chF - 0.01 ? a - inF * (a === front ? 1 : 0.6) : a;
   const PT = P.map(([a, b]) => [topX(a), b * (Math.abs(b) > wb - 0.01 ? 0.97 : 1)]);
@@ -1539,6 +1540,7 @@ function drawMyCar3D(c, G) {
   return L(1.8, 0, zS + 0.1);
 }
 function render3d(c, W, H) {
+  treeWarmStep(GAME.running ? 3 : 12);
   // качество подстраивается под телефон: если кадр дольше 24 мс, проецируем реже и буфер мельче
   const now = performance.now(); if (TILT.last) { const iv = now - TILT.last; TILT.ema = TILT.ema ? TILT.ema * 0.95 + iv * 0.05 : iv; if (TILT.ema > 24 && TILT.q < 2) { TILT.q++; TILT.ema = 17; } else if (TILT.ema < 15 && TILT.q > 0) { TILT.q--; TILT.ema = 20; } } TILT.last = now; TILT.q = TILT.q || 0;
   const u = Math.min(W, H) / 26, vc = Math.max(0, car.vx), L = daylight(), season = seasonAt(car.x);
@@ -1583,7 +1585,7 @@ function render3d(c, W, H) {
     const d = h / Math.tan(a), s = camS + d; if (s > sFar) continue;
     const zc = d * TCAM.cos + h * TCAM.sin, hw = (W / 2) * zc / f, sy = carSYo - (s - s0) * ppmo; if (sy < 0 || sy > Ho - 1) continue;
     c.drawImage(o, Wo / 2 - hw * ppmo, sy, 2 * hw * ppmo, 1, 0, y, W, step + 0.6);
-    const fg = clamp((s - s0 - (sFar - s0) * 0.55) / ((sFar - s0) * 0.45), 0, 1); if (fg > 0) { c.fillStyle = `rgba(${fogC},${fg})`; c.fillRect(0, y, W, step + 0.6); }
+    const fg = clamp((s - s0 - (sFar - s0) * 0.86) / ((sFar - s0) * 0.14), 0, 1) * 0.4; if (fg > 0.01) { c.fillStyle = `rgba(${fogC},${fg})`; c.fillRect(0, y, W, step + 0.6); }   // лёгкая дымка только у самого края
   }
   // объекты от дальних к ближним
   const objs = [], blinkOn = (GAME.t % 0.8) < 0.4; TILT.maxPx = 0;
@@ -1612,8 +1614,8 @@ function render3d(c, W, H) {
   const pc = tiltProj(LAT.X, car.x, 0); let hood = null; if (pc) objs.push({ z: pc.zc, f: () => { hood = drawMyCar3D(c); } }); ghostDraw(objs, c);
   emitSmoke3D(objs, c);
   objs.sort((a, b) => b.z - a.z);
-  { const zA = (s0 + (sFar - s0) * 0.5 - camS) * TCAM.cos + h * TCAM.sin, zB = (sFar - 1 - camS) * TCAM.cos + h * TCAM.sin;
-    for (const ob of objs) { const a = 1 - clamp((ob.z - zA) / Math.max(1, zB - zA), 0, 1); if (a <= 0.02) continue; c.globalAlpha = a; ob.f(); c.globalAlpha = 1; } }
+  { const zA = (s0 + (sFar - s0) * 0.86 - camS) * TCAM.cos + h * TCAM.sin, zB = (sFar - 1 - camS) * TCAM.cos + h * TCAM.sin;
+    for (const ob of objs) { const a = 1 - 0.7 * clamp((ob.z - zA) / Math.max(1, zB - zA), 0, 1); if (a <= 0.02) continue; c.globalAlpha = a; ob.f(); c.globalAlpha = 1; } }
   TILT.minZ = objs.length ? Math.min(...objs.map(o => o.z)) : 99; TILT.nObj = objs.length;
   // осадки, туман, ночь, вспышка, панель
   if (ENV.weather === 'snow' && ENV.wInt > 0.05) {
@@ -1642,7 +1644,33 @@ function emitSmoke3D(objs, c) {
   for (let i = SMOKE3.length - 1; i >= 0; i--) if (SMOKE3[i].life <= 0) SMOKE3.splice(i, 1);
   for (const p of SMOKE3) { const q = tiltProj(p.X, p.s, p.z); if (!q || q.zc < 4) continue; objs.push({ z: q.zc, f: () => { const k = p.col; c.fillStyle = `rgba(${k[0]},${k[1]},${k[2]},${0.26 * p.life / 1.6})`; c.beginPath(); c.arc(q.x, q.y, p.r * q.k, 0, 7); c.fill(); } }); }
 }
-function drawTree3D(c, t, p) {
+// деревья стопкой срезов: крона породы и сезона рисуется 16 слоями по высоте, снизу темнее — объём вместо плоской картинки.
+// спрайт под 6 углов взгляда, между соседними углами плавный переход (без скачков), все спрайты готовятся заранее в фоне
+const TREE_S = 64, TREE_BINS = [0.5, 0.68, 0.86, 1.04, 1.22, 1.4];
+function treeShape(t) { const bush = t.kind === 2; return t.type === 0 ? { Hn: 2.18, z0: 0.12, prof: (u) => 1 - u * 0.95 } : t.type === 3 && !bush ? { Hn: 1.5, z0: 0.5, prof: (u) => Math.sin(Math.PI * (0.15 + u * 0.8)) * 0.85 } : { Hn: bush ? 0.8 : 1.45, z0: bush ? 0.02 : 0.36, prof: (u) => Math.sin(Math.PI * (0.08 + u * 0.88)) }; }
+function tree3DSprite(t, bin, build = true) {
+  const key = (t.kind === 2 ? 'b' : 't') + bin, spr = t.spr; spr.s3 = spr.s3 || {}; if (spr.s3[key] || !build) return spr.s3[key];
+  const S = TREE_S, e = TREE_BINS[bin], se = Math.sin(e), ce = Math.cos(e), sh = treeShape(t), m = 4;
+  const w = Math.ceil(S * 1.05) + m * 2, h = Math.ceil(S * (se * 1.05 + sh.Hn * ce)) + m * 2, ax = w / 2, ay = h - m - S * se * 0.52;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const q = cv.getContext('2d');
+  const tmp = document.createElement('canvas'); tmp.width = tmp.height = S; const tq = tmp.getContext('2d');
+  if (sh.z0 > 0.05) { q.strokeStyle = t.type === 1 ? '#d8d2c4' : '#4a3626'; q.lineWidth = Math.max(1.5, S * 0.05); q.beginPath(); q.moveTo(ax, ay); q.lineTo(ax, ay - sh.Hn * 0.8 * ce * S); q.stroke(); }
+  const N = 16;
+  for (let i = 0; i < N; i++) { const u = i / (N - 1), z = sh.z0 + (sh.Hn - sh.z0) * u, r = Math.max(0.05, sh.prof(u)) * 0.525;
+    tq.globalCompositeOperation = 'copy'; tq.drawImage(spr.img, 0, 0, S, S); tq.globalCompositeOperation = 'source-atop'; tq.fillStyle = `rgba(0,0,0,${(1 - u) * 0.45})`; tq.fillRect(0, 0, S, S);
+    if (u > 0.7) { tq.fillStyle = `rgba(255,250,220,${(u - 0.7) * 0.25})`; tq.fillRect(0, 0, S, S); }
+    const dw = 2 * r * S; q.save(); q.translate(ax, ay - z * ce * S); q.scale(1, se); q.rotate(i * 0.9); q.drawImage(tmp, -dw / 2, -dw / 2, dw, dw); q.restore(); }
+  return (spr.s3[key] = { cv, ax, ay, S });
+}
+// фоновая подготовка всех спрайтов деревьев: по кусочку между кадрами, чтобы не было подвисаний и «доростающих» деревьев
+const TREE_WARM = { q: null, done: false };
+function treeWarmStep(budgetMs = 6) {
+  if (TREE_WARM.done || typeof TENV === 'undefined' || !TENV) return;
+  if (!TREE_WARM.q) { TREE_WARM.q = []; for (let type = 0; type < 4; type++) for (let si = 0; si < 4; si++) for (let v = 0; v < 3; v++) for (const kind of (type === 1 || type === 2 ? [1, 2] : [1])) for (let b = 0; b < TREE_BINS.length; b++) TREE_WARM.q.push([{ type, kind, spr: TENV.trees[type][si][v] }, b]); }
+  const t0 = performance.now(); while (TREE_WARM.q.length && performance.now() - t0 < budgetMs) { const [tt, b] = TREE_WARM.q.pop(); tree3DSprite(tt, b); }
+  if (!TREE_WARM.q.length) TREE_WARM.done = true;
+}
+function drawTree3DFlat(c, t, p) {
   const conifer = t.type === 0 || t.type === 3, k = p.k, d = t.size * k * 1.1;
   if (conifer && t.type === 0) {
     const Hh = t.size * 2.4, top = tiltProj(t.X, t.s, Hh), mid = tiltProj(t.X, t.s, Hh * 0.45); if (!top) return;
@@ -1653,6 +1681,14 @@ function drawTree3D(c, t, p) {
     if (t.kind !== 2) { c.strokeStyle = t.type === 1 ? '#d8d2c4' : '#4a3626'; c.lineWidth = Math.max(1, 0.22 * k); c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(cr.x, cr.y); c.stroke(); }
     c.drawImage(t.spr.img, cr.x - d / 2, cr.y - d * 0.45, d, d * 0.9);
   }
+}
+function drawTree3D(c, t, p) {
+  const dx = t.X - TCAM.camX, ds = t.s - TCAM.camS, e = Math.atan2(TCAM.h, Math.hypot(dx, ds));
+  const fb = clamp((e - TREE_BINS[0]) / (TREE_BINS[1] - TREE_BINS[0]), 0, TREE_BINS.length - 1), b0 = Math.floor(fb), b1 = Math.min(TREE_BINS.length - 1, b0 + 1), w1 = fb - b0;
+  const s0 = tree3DSprite(t, b0, false), s1 = tree3DSprite(t, b1, false);
+  if (!s0 && !s1) return drawTree3DFlat(c, t, p);
+  const draw = (sp, a) => { if (!sp || a < 0.02) return; const k = p.k * t.size * 1.1 / sp.S, ga = c.globalAlpha; c.globalAlpha = ga * a; c.drawImage(sp.cv, p.x - sp.ax * k, p.y - sp.ay * k, sp.cv.width * k, sp.cv.height * k); c.globalAlpha = ga; };
+  if (s0 && s1) { draw(s0, 1); draw(s1, w1); } else draw(s0 || s1, 1);
 }
 function drawSign3D(c, X, s, kd, nm) {
   const kn = GAME.knock && GAME.knock[kd + s], b = tiltProj(X, s, 0), tp = kn ? tiltProj(X + kn.side * 2.1, s + 0.9, 0.12) : tiltProj(X, s, 3.4); if (!b || !tp) return; const k = tp.k, r = 1.1 * k;   // знаки крупнее реальных (щит 2,2 м), чтобы читались с высоты камеры
@@ -1862,16 +1898,17 @@ function stepTraffic(dt) {
     const vTh = t.crashed ? [t.vX, t.vS] : [0, t.dir * t.vNow];
     const vn = (vMe[0] - vTh[0]) * nx + (vMe[1] - vTh[1]) * ns, m2 = t.m;
     // раздвигаем по массам
-    const kMe = m2 / (M_ME + m2); LAT.X += nx * depth * kMe; car.x += ns * depth * kMe; t.xOff -= nx * depth * (1 - kMe); t.s -= ns * depth * (1 - kMe);
+    const kMe = t.police && !t.crashed ? 0.3 : m2 / (M_ME + m2); LAT.X += nx * depth * kMe;   // полицию при касании раздвигаем сильнее, нас меньше — без дёрганья car.x += ns * depth * kMe; t.xOff -= nx * depth * (1 - kMe); t.s -= ns * depth * (1 - kMe);
     if (vn >= -0.3) continue;
-    const J = -(1 + e) * vn / (1 / M_ME + 1 / m2), dvMe = J / M_ME, dvTh = J / m2;
+    const pol = t.police && !t.crashed, J = -(1 + (pol ? 0.03 : e)) * vn / (1 / M_ME + 1 / m2) * (pol ? 0.6 : 1), dvMe = J / M_ME, dvTh = J / m2;
     const nvMe = [vMe[0] + dvMe * nx, vMe[1] + dvMe * ns];
-    { const v0 = car.vx; car.vx = Math.max(0, nvMe[0] * hx + nvMe[1] * hy); if (v0 > 0.5) { const k = clamp(car.vx / v0, 0, 1.5); car.wF *= k; car.wR *= k; } } LAT.vy = nvMe[0] * hy - nvMe[1] * hx;
+    { const v0 = car.vx, vy0 = LAT.vy || 0; car.vx = Math.max(0, nvMe[0] * hx + nvMe[1] * hy); car.vx = Math.min(car.vx, v0 + (t.police ? 0.6 : 2.5));   // удар полиции (и разбитой тоже) не разгоняет нас, чужая машина — чуть-чуть
+      if (v0 > 0.5) { const k = clamp(car.vx / v0, 0, 1.5); car.wF *= k; car.wR *= k; } LAT.vy = nvMe[0] * hy - nvMe[1] * hx; if (pol) LAT.vy = vy0 + clamp(LAT.vy - vy0, -2, 2); }
     // закрутка: момент от точки удара (по часовой — плюс)
     const cpX = (hp[0] + hit[0]) / 2 - LAT.X, cpS = (hp[1] + hit[1]) / 2 - car.x;
-    LAT.r = clamp((LAT.r || 0) - (cpX * ns - cpS * nx) * J / I_ME * 0.3, -1.8, 1.8);
+    LAT.r = clamp((LAT.r || 0) - (cpX * ns - cpS * nx) * J / I_ME * (pol ? 0.15 : 0.3), -1.8, 1.8);
     if (t.police && !t.broken && GAME.police.state !== 'chase' && dvMe > 0.8) { Object.assign(GAME.police, { state: 'chase', t: 0 }); t.wait = 0.5; GAME.viol = (GAME.viol || 0) + 1; say('Удар по полиции: погоня!', 2); }
-    if (t.police && !t.crashed && dvTh < 7) { t.pv -= dvTh * nx; t.vNow = Math.max(0, t.vNow - dvTh * ns); if (t.pit > 0 && t.side) { LAT.r = clamp((LAT.r || 0) + t.side * 0.9 * Math.min(1, car.vx / 20), -1.8, 1.8); LAT.vy = (LAT.vy || 0) - t.side * 1.2; say('Полиция толкает!', 1); GAME.pitN = (GAME.pitN || 0) + 1; } t.pit = -2.5; }
+    if (t.police && !t.crashed && dvTh < 7) { t.pv -= dvTh * nx; t.vNow = Math.max(0, t.vNow - dvTh * ns); if (t.pit > 0 && t.side) { LAT.r = clamp((LAT.r || 0) + t.side * 0.55 * Math.min(1, car.vx / 20), -1.8, 1.8); LAT.vy = (LAT.vy || 0) - t.side * 0.7; say('Полиция толкает!', 1); GAME.pitN = (GAME.pitN || 0) + 1; } t.pit = -2.5; }
     else { if (!t.crashed) { t.crashed = true; t.vX = vTh[0]; t.vS = vTh[1]; }
     t.vX -= dvTh * nx; t.vS -= dvTh * ns; }
     const It = m2 * (t.len * t.len + t.wid * t.wid) / 12, tcX = (hp[0] + hit[0]) / 2 - tx, tcS = (hp[1] + hit[1]) / 2 - t.s;
@@ -1885,8 +1922,12 @@ function stepTraffic(dt) {
     if (dvMe > 1.5) {
       AUDIO.crash(Math.min(1, dvMe / 14));
       if (!t.police) policeSaw('ДТП');
-      if (GAME.hitCd <= 0) addDamage((dvMe - 1.5) * 0.05, t.dir < 0 && vn < -12 ? 'Лобовое столкновение' : 'Столкновение', zone, { X: LAT.X + cpX, s: car.x + cpS });
-      else addDamage((dvMe - 1.5) * 0.05, '', zone);
+      // удар засчитываем один раз за касание; если въехали в нас (разбитая полиция, занесённая машина), урон ограничен — не тотал от чужой ошибки
+      const meN = Math.abs(vMe[0] * nx + vMe[1] * ns), thN = Math.abs(vTh[0] * nx + vTh[1] * ns);
+      let hitD = (dvMe - 1.5) * 0.05; if (thN > meN) hitD = Math.min(hitD, t.police ? 0.12 : 0.18);
+      // полиция: касание бортами на равных скоростях — царапина; за погоню от полиции не больше 30% урона
+      if (t.police) { hitD = Math.min(hitD, 0.01 + Math.max(0, -vn - 5) * 0.02); const left = 0.3 - (GAME.polDmg || 0); hitD = Math.max(0, Math.min(hitD, left)); GAME.polDmg = (GAME.polDmg || 0) + hitD; }
+      if (GAME.hitCd <= 0) addDamage(hitD, t.dir < 0 && vn < -12 && meN >= thN ? 'Лобовое столкновение' : thN > meN ? 'В нас врезались' : 'Столкновение', zone, { X: LAT.X + cpX, s: car.x + cpS });
       GAME.hitCd = 0.25;
       if (typeof spawnDebris === 'function') spawnDebris(Math.min(0.4, dvTh * 0.03), 'front', { X: tx + tcX, s: t.s + tcS }, t.kind === 'truck' ? t.col2 : t.col);
     }
@@ -2148,7 +2189,7 @@ function lateral(dt, v, mu, steer) {
   const FzF = Math.max(500, m * g * BIKE.b / BIKE.L - dz), FzR = Math.max(500, m * g * BIKE.a / BIKE.L + dz);
   // круг трения: что ушло на тягу или торможение, не остаётся на поворот
   const useF = clamp(Math.abs(car.slipF) / 0.4, 0, 0.6), useR = clamp(Math.abs(car.slipR) / 0.4, 0, 0.6);
-  const kF = Math.sqrt(1 - useF * useF), kR = Math.sqrt(1 - useR * useR);
+  const hand = INP.hand && GAME.running && !GAME.done, kF = Math.sqrt(1 - useF * useF), kR = Math.sqrt(1 - useR * useR) * (hand ? 0.3 : 1);
   let skid = 0;
   for (let i = 0; i < n; i++) {
     const vx = Math.max(v, 0.5);
@@ -2163,11 +2204,12 @@ function lateral(dt, v, mu, steer) {
       LAT.vy *= 1 - 0.6 * h;                                 // сопротивление боковому скольжению
       // стабилизация: если машина вращается заметно быстрее, чем задаёт руль, гасим разницу и боковое скольжение
       const rKin = vx * Math.tan(LAT.delta) / BIKE.L, rMax = mu * BIKE.grip * 9.81 / Math.max(vx, 1), rK = Math.sign(rKin) * Math.min(Math.abs(rKin), rMax), beta = Math.atan2(LAT.vy, vx);
-      if (Math.abs(LAT.r - rK) > 0.12 || Math.abs(beta) > 0.07) { LAT.r += (rK - LAT.r) * Math.min(1, h * 2.2); LAT.vy *= 1 - Math.min(1, h * 1.2); }
+      if (!hand && (Math.abs(LAT.r - rK) > 0.12 || Math.abs(beta) > 0.07)) { LAT.r += (rK - LAT.r) * Math.min(1, h * 2.2); LAT.vy *= 1 - Math.min(1, h * 1.2); }
       skid = Math.max(skid, clamp((Math.max(Math.abs(aF), Math.abs(aR)) - 0.12) / 0.25, 0, 1));
     }
     LAT.psi += LAT.r * h;
   }
+  if (hand && car.vx > 0.3) { const v0 = car.vx; car.vx = Math.max(0, car.vx - 5.5 * mu * dt); const k = car.vx / v0; car.wF *= k; car.wR *= k; skid = Math.max(skid, Math.min(1, v0 / 15)); }
   if (Math.abs(LAT.psi) > 1.45) { LAT.psi = Math.sign(LAT.psi) * 1.45; LAT.r *= 0.3; }
   return skid;
 }
@@ -2404,9 +2446,9 @@ function topNight(c, W, H, x, y, ppm, L) {
   c.restore();
 }
 const _reset = resetGame;
-resetGame = function () { _reset(); GAME.cruise = false; cruiseBtn(); GAME.knock = {}; GAME.viol = 0; GAME.jumpWarn = {}; GAME.shoulderT = 0; GAME.fwdSaid = false; GAME.fwdStuck = 0; GAME.pitN = 0; LAT.X = laneX(car.x, 1, 1); LAT.psi = 0; LAT.steer = 0; LAT.vy = 0; LAT.r = 0; LAT.delta = 0; LAT.vxPrev = undefined; tLeaves = []; tSpray = []; tPuffs = []; traffic = []; ppmS = 0; };
-bindKeys({ ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' },
-  { Digit1: 'drive', Digit2: 'drive', Space: 'drive', KeyM: 'mute', KeyR: 'restart', KeyC: 'cam', KeyK: 'cruise' });
+resetGame = function () { _reset(); GAME.polDmg = 0; GAME.cruise = false; cruiseBtn(); GAME.knock = {}; GAME.viol = 0; GAME.jumpWarn = {}; GAME.shoulderT = 0; GAME.fwdSaid = false; GAME.fwdStuck = 0; GAME.pitN = 0; LAT.X = laneX(car.x, 1, 1); LAT.psi = 0; LAT.steer = 0; LAT.vy = 0; LAT.r = 0; LAT.delta = 0; LAT.vxPrev = undefined; tLeaves = []; tSpray = []; tPuffs = []; traffic = []; ppmS = 0; };
+bindKeys({ ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'hand' },
+  { Digit1: 'drive', Digit2: 'drive', KeyF: 'drive', KeyM: 'mute', KeyR: 'restart', KeyC: 'cam', KeyK: 'cruise' });
 // ===== HUD: стеклянные чипы сверху, круглый прибор внизу между педалями =====
 // единица интерфейса от CSS-пикселей: на телефоне ~10 px, на большом экране не больше 13, на маленьком не меньше 8
 // компьютер с мышью: педали не нужны (клавиатура), прибор в левом нижнем углу
@@ -2515,7 +2557,7 @@ function stepMeta(dt) {
   ghostStep(dt);
   // подсказки в первых трёх заездах
   if (GAME.runs <= 3) { const T = GAME.t, H = (t, s) => { if (T >= t && T - dt < t) say(s, 3); };
-    H(1.5, DESK ? 'Газ ↑, тормоз ↓, руль ← →. K — круиз, пробел — полный привод' : 'Справа газ и тормоз, слева руль');
+    H(1.5, DESK ? 'Газ ↑, тормоз ↓, руль ← →. K — круиз, пробел — ручник, F — полный привод' : 'Справа газ и тормоз, слева руль');
     H(6, 'КК держит разрешённую скорость сам: газ — обгон, тормоз — выключить'); H(11, 'Значки на полосе сверху: камеры, броды, трамплины, канистры'); }
 }
 // финиш и сход: медаль, разбор заезда, достижения, совет

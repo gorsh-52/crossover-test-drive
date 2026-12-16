@@ -102,16 +102,17 @@ function stepTraffic(dt) {
     const vTh = t.crashed ? [t.vX, t.vS] : [0, t.dir * t.vNow];
     const vn = (vMe[0] - vTh[0]) * nx + (vMe[1] - vTh[1]) * ns, m2 = t.m;
     // раздвигаем по массам
-    const kMe = m2 / (M_ME + m2); LAT.X += nx * depth * kMe; car.x += ns * depth * kMe; t.xOff -= nx * depth * (1 - kMe); t.s -= ns * depth * (1 - kMe);
+    const kMe = t.police && !t.crashed ? 0.3 : m2 / (M_ME + m2); LAT.X += nx * depth * kMe;   // полицию при касании раздвигаем сильнее, нас меньше — без дёрганья car.x += ns * depth * kMe; t.xOff -= nx * depth * (1 - kMe); t.s -= ns * depth * (1 - kMe);
     if (vn >= -0.3) continue;
-    const J = -(1 + e) * vn / (1 / M_ME + 1 / m2), dvMe = J / M_ME, dvTh = J / m2;
+    const pol = t.police && !t.crashed, J = -(1 + (pol ? 0.03 : e)) * vn / (1 / M_ME + 1 / m2) * (pol ? 0.6 : 1), dvMe = J / M_ME, dvTh = J / m2;
     const nvMe = [vMe[0] + dvMe * nx, vMe[1] + dvMe * ns];
-    { const v0 = car.vx; car.vx = Math.max(0, nvMe[0] * hx + nvMe[1] * hy); if (v0 > 0.5) { const k = clamp(car.vx / v0, 0, 1.5); car.wF *= k; car.wR *= k; } } LAT.vy = nvMe[0] * hy - nvMe[1] * hx;
+    { const v0 = car.vx, vy0 = LAT.vy || 0; car.vx = Math.max(0, nvMe[0] * hx + nvMe[1] * hy); car.vx = Math.min(car.vx, v0 + (t.police ? 0.6 : 2.5));   // удар полиции (и разбитой тоже) не разгоняет нас, чужая машина — чуть-чуть
+      if (v0 > 0.5) { const k = clamp(car.vx / v0, 0, 1.5); car.wF *= k; car.wR *= k; } LAT.vy = nvMe[0] * hy - nvMe[1] * hx; if (pol) LAT.vy = vy0 + clamp(LAT.vy - vy0, -2, 2); }
     // закрутка: момент от точки удара (по часовой — плюс)
     const cpX = (hp[0] + hit[0]) / 2 - LAT.X, cpS = (hp[1] + hit[1]) / 2 - car.x;
-    LAT.r = clamp((LAT.r || 0) - (cpX * ns - cpS * nx) * J / I_ME * 0.3, -1.8, 1.8);
+    LAT.r = clamp((LAT.r || 0) - (cpX * ns - cpS * nx) * J / I_ME * (pol ? 0.15 : 0.3), -1.8, 1.8);
     if (t.police && !t.broken && GAME.police.state !== 'chase' && dvMe > 0.8) { Object.assign(GAME.police, { state: 'chase', t: 0 }); t.wait = 0.5; GAME.viol = (GAME.viol || 0) + 1; say('Удар по полиции: погоня!', 2); }
-    if (t.police && !t.crashed && dvTh < 7) { t.pv -= dvTh * nx; t.vNow = Math.max(0, t.vNow - dvTh * ns); if (t.pit > 0 && t.side) { LAT.r = clamp((LAT.r || 0) + t.side * 0.9 * Math.min(1, car.vx / 20), -1.8, 1.8); LAT.vy = (LAT.vy || 0) - t.side * 1.2; say('Полиция толкает!', 1); GAME.pitN = (GAME.pitN || 0) + 1; } t.pit = -2.5; }
+    if (t.police && !t.crashed && dvTh < 7) { t.pv -= dvTh * nx; t.vNow = Math.max(0, t.vNow - dvTh * ns); if (t.pit > 0 && t.side) { LAT.r = clamp((LAT.r || 0) + t.side * 0.55 * Math.min(1, car.vx / 20), -1.8, 1.8); LAT.vy = (LAT.vy || 0) - t.side * 0.7; say('Полиция толкает!', 1); GAME.pitN = (GAME.pitN || 0) + 1; } t.pit = -2.5; }
     else { if (!t.crashed) { t.crashed = true; t.vX = vTh[0]; t.vS = vTh[1]; }
     t.vX -= dvTh * nx; t.vS -= dvTh * ns; }
     const It = m2 * (t.len * t.len + t.wid * t.wid) / 12, tcX = (hp[0] + hit[0]) / 2 - tx, tcS = (hp[1] + hit[1]) / 2 - t.s;
@@ -125,8 +126,12 @@ function stepTraffic(dt) {
     if (dvMe > 1.5) {
       AUDIO.crash(Math.min(1, dvMe / 14));
       if (!t.police) policeSaw('ДТП');
-      if (GAME.hitCd <= 0) addDamage((dvMe - 1.5) * 0.05, t.dir < 0 && vn < -12 ? 'Лобовое столкновение' : 'Столкновение', zone, { X: LAT.X + cpX, s: car.x + cpS });
-      else addDamage((dvMe - 1.5) * 0.05, '', zone);
+      // удар засчитываем один раз за касание; если въехали в нас (разбитая полиция, занесённая машина), урон ограничен — не тотал от чужой ошибки
+      const meN = Math.abs(vMe[0] * nx + vMe[1] * ns), thN = Math.abs(vTh[0] * nx + vTh[1] * ns);
+      let hitD = (dvMe - 1.5) * 0.05; if (thN > meN) hitD = Math.min(hitD, t.police ? 0.12 : 0.18);
+      // полиция: касание бортами на равных скоростях — царапина; за погоню от полиции не больше 30% урона
+      if (t.police) { hitD = Math.min(hitD, 0.01 + Math.max(0, -vn - 5) * 0.02); const left = 0.3 - (GAME.polDmg || 0); hitD = Math.max(0, Math.min(hitD, left)); GAME.polDmg = (GAME.polDmg || 0) + hitD; }
+      if (GAME.hitCd <= 0) addDamage(hitD, t.dir < 0 && vn < -12 && meN >= thN ? 'Лобовое столкновение' : thN > meN ? 'В нас врезались' : 'Столкновение', zone, { X: LAT.X + cpX, s: car.x + cpS });
       GAME.hitCd = 0.25;
       if (typeof spawnDebris === 'function') spawnDebris(Math.min(0.4, dvTh * 0.03), 'front', { X: tx + tcX, s: t.s + tcS }, t.kind === 'truck' ? t.col2 : t.col);
     }
@@ -388,7 +393,7 @@ function lateral(dt, v, mu, steer) {
   const FzF = Math.max(500, m * g * BIKE.b / BIKE.L - dz), FzR = Math.max(500, m * g * BIKE.a / BIKE.L + dz);
   // круг трения: что ушло на тягу или торможение, не остаётся на поворот
   const useF = clamp(Math.abs(car.slipF) / 0.4, 0, 0.6), useR = clamp(Math.abs(car.slipR) / 0.4, 0, 0.6);
-  const kF = Math.sqrt(1 - useF * useF), kR = Math.sqrt(1 - useR * useR);
+  const hand = INP.hand && GAME.running && !GAME.done, kF = Math.sqrt(1 - useF * useF), kR = Math.sqrt(1 - useR * useR) * (hand ? 0.3 : 1);
   let skid = 0;
   for (let i = 0; i < n; i++) {
     const vx = Math.max(v, 0.5);
@@ -403,11 +408,12 @@ function lateral(dt, v, mu, steer) {
       LAT.vy *= 1 - 0.6 * h;                                 // сопротивление боковому скольжению
       // стабилизация: если машина вращается заметно быстрее, чем задаёт руль, гасим разницу и боковое скольжение
       const rKin = vx * Math.tan(LAT.delta) / BIKE.L, rMax = mu * BIKE.grip * 9.81 / Math.max(vx, 1), rK = Math.sign(rKin) * Math.min(Math.abs(rKin), rMax), beta = Math.atan2(LAT.vy, vx);
-      if (Math.abs(LAT.r - rK) > 0.12 || Math.abs(beta) > 0.07) { LAT.r += (rK - LAT.r) * Math.min(1, h * 2.2); LAT.vy *= 1 - Math.min(1, h * 1.2); }
+      if (!hand && (Math.abs(LAT.r - rK) > 0.12 || Math.abs(beta) > 0.07)) { LAT.r += (rK - LAT.r) * Math.min(1, h * 2.2); LAT.vy *= 1 - Math.min(1, h * 1.2); }
       skid = Math.max(skid, clamp((Math.max(Math.abs(aF), Math.abs(aR)) - 0.12) / 0.25, 0, 1));
     }
     LAT.psi += LAT.r * h;
   }
+  if (hand && car.vx > 0.3) { const v0 = car.vx; car.vx = Math.max(0, car.vx - 5.5 * mu * dt); const k = car.vx / v0; car.wF *= k; car.wR *= k; skid = Math.max(skid, Math.min(1, v0 / 15)); }
   if (Math.abs(LAT.psi) > 1.45) { LAT.psi = Math.sign(LAT.psi) * 1.45; LAT.r *= 0.3; }
   return skid;
 }
@@ -644,9 +650,9 @@ function topNight(c, W, H, x, y, ppm, L) {
   c.restore();
 }
 const _reset = resetGame;
-resetGame = function () { _reset(); GAME.cruise = false; cruiseBtn(); GAME.knock = {}; GAME.viol = 0; GAME.jumpWarn = {}; GAME.shoulderT = 0; GAME.fwdSaid = false; GAME.fwdStuck = 0; GAME.pitN = 0; LAT.X = laneX(car.x, 1, 1); LAT.psi = 0; LAT.steer = 0; LAT.vy = 0; LAT.r = 0; LAT.delta = 0; LAT.vxPrev = undefined; tLeaves = []; tSpray = []; tPuffs = []; traffic = []; ppmS = 0; };
-bindKeys({ ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' },
-  { Digit1: 'drive', Digit2: 'drive', Space: 'drive', KeyM: 'mute', KeyR: 'restart', KeyC: 'cam', KeyK: 'cruise' });
+resetGame = function () { _reset(); GAME.polDmg = 0; GAME.cruise = false; cruiseBtn(); GAME.knock = {}; GAME.viol = 0; GAME.jumpWarn = {}; GAME.shoulderT = 0; GAME.fwdSaid = false; GAME.fwdStuck = 0; GAME.pitN = 0; LAT.X = laneX(car.x, 1, 1); LAT.psi = 0; LAT.steer = 0; LAT.vy = 0; LAT.r = 0; LAT.delta = 0; LAT.vxPrev = undefined; tLeaves = []; tSpray = []; tPuffs = []; traffic = []; ppmS = 0; };
+bindKeys({ ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'hand' },
+  { Digit1: 'drive', Digit2: 'drive', KeyF: 'drive', KeyM: 'mute', KeyR: 'restart', KeyC: 'cam', KeyK: 'cruise' });
 // ===== HUD: стеклянные чипы сверху, круглый прибор внизу между педалями =====
 // единица интерфейса от CSS-пикселей: на телефоне ~10 px, на большом экране не больше 13, на маленьком не меньше 8
 // компьютер с мышью: педали не нужны (клавиатура), прибор в левом нижнем углу

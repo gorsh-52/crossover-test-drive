@@ -18,6 +18,7 @@ btn_side = '''<div class="btn" data-act="brake" style="left:2vw;bottom:3vh;width
 btn_top = '''<div class="btn ped" data-act="left" style="left:calc(var(--u)*0.9);bottom:calc(var(--u)*2 + env(safe-area-inset-bottom));width:calc(var(--u)*5.5);height:calc(var(--u)*8.5);font-size:calc(var(--u)*2.2)">◀</div>
 <div class="btn ped" data-act="right" style="left:calc(var(--u)*6.8);bottom:calc(var(--u)*2 + env(safe-area-inset-bottom));width:calc(var(--u)*5.5);height:calc(var(--u)*8.5);font-size:calc(var(--u)*2.2)">▶</div>
 <div class="btn ped" data-act="brake" style="right:calc(var(--u)*6.8);bottom:calc(var(--u)*2 + env(safe-area-inset-bottom));width:calc(var(--u)*5.5);height:calc(var(--u)*6.5);font-size:calc(var(--u)*0.95)">ТОРМОЗ</div>
+<div class="btn ped" data-act="hand" style="right:calc(var(--u)*6.8);bottom:calc(var(--u)*9.3 + env(safe-area-inset-bottom));width:calc(var(--u)*5.5);height:calc(var(--u)*3.2);font-size:calc(var(--u)*0.85)">РУЧНИК</div>
 <div class="btn ped" data-act="gas" style="right:calc(var(--u)*0.9);bottom:calc(var(--u)*2 + env(safe-area-inset-bottom));width:calc(var(--u)*5.5);height:calc(var(--u)*10.5);font-size:calc(var(--u)*1.3)">ГАЗ</div>
 <div class="btn chip" data-act="drive" style="right:calc(var(--u)*0.9 + env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + var(--u)*8.6)">4×4</div>
 <div class="btn chip" data-act="mute" style="right:calc(var(--u)*0.9 + env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + var(--u)*12.4)">🔊</div>
@@ -32,7 +33,7 @@ ROT = {'side': ('@media (orientation:portrait) and (pointer:coarse){#rotate{disp
 os.makedirs('dist', exist_ok=True)
 for view, title, head, btn, hint in [x for x in [
     ('side', 'Прототип А: вид сбоку', 'Вид сбоку', btn_side, 'Зелёная зона на тахометре — когда переключаться вверх, мимо зоны +1 с. Клавиатура: → газ, ← тормоз, ↑/↓ передачи, пробел привод, M звук, R заново.'),
-    ('top', 'Прототип Б: вид сверху', 'Вид сверху', btn_top, 'Коробка автомат. Кнопка 60°/90° меняет угол камеры. Клавиатура: ↑ газ, ↓ тормоз, ←/→ руль, пробел привод, M звук, R заново, C угол камеры.')] if x[0] == 'top']:
+    ('top', 'Прототип Б: вид сверху', 'Вид сверху', btn_top, 'Коробка автомат. Кнопка 60°/90° меняет угол камеры. Клавиатура: ↑ газ, ↓ тормоз, ←/→ руль, пробел ручник, F полный привод, K круиз, M звук, R заново, C угол камеры.')] if x[0] == 'top']:
     out = (tpl.replace('{{TITLE}}', title).replace('{{SEARCH}}', SEARCH[view]).replace('{{HEAD}}', head).replace('{{BUTTONS}}', btn)
            .replace('{{HINT}}', hint).replace('{{VIEW}}', view).replace('{{ROTATE_CSS}}', ROT[view][0]).replace('{{ROTATE_TXT}}', ROT[view][1]).replace('{{ASSETS}}', assets).replace('{{CORE}}', core).replace('{{VIEWJS}}', (open('top_env.js').read() + '\n' + open('top_objects.js').read() + '\n' + open('top_tilt.js').read() + '\n' if view == 'top' else '') + open(view + '.js').read() + ('\n' + open('meta.js').read() if view == 'top' else '')))
     open(f'dist/{view}.html', 'w').write(out); print(view, len(out) // 1024, 'KB')

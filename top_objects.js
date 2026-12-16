@@ -121,7 +121,7 @@ function pushObjects3D(c, objs, sNear, sFar, vis) {
     // высокие дома у камеры ниже и полупрозрачные, чтобы не закрывали дорогу и машину
     let hE = o.h, alpha = 1;
     if (o.h > 5) {
-      hE = Math.min(o.h, 9, Math.max(4, (p.zc - 6) * 0.35));
+      hE = Math.min(o.h, 7.5);   // высота постоянная: раньше дома «росли» по мере удаления и тянулись по экрану длинными плитами
       const tq = tiltProj(X, o.s, hE), rp = tiltProj(cx(o.s), o.s, 0), me = tiltProj(LAT.X, car.x, 0);
       if (tq && rp && Math.abs(tq.x - rp.x) < (halfAt(o.s) + 3) * rp.k) alpha = 0.5;
       if (me && tq && tq.y < me.y && p.y > me.y - 20) alpha = Math.min(alpha, 0.4);
