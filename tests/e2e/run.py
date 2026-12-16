@@ -45,11 +45,13 @@ async def check_generator(b):
         for (const z of ZONES) if (!(z.from < z.cam && z.cam < z.to)) bad.push(sd + ': камера вне зоны');
         for (const j of TRACK.jumps) if (baseSurf(j.at + 5) === 'asphalt') bad.push(sd + ': трамплин на асфальте');
         TRACK.settlements.forEach(s => kinds.add(s.type));
-        if (!TRACK.objects.length && TRACK.settlements.length) bad.push(sd + ': посёлки без объектов'); }
+        if (!TRACK.objects.length && TRACK.settlements.length) bad.push(sd + ': посёлки без объектов');
+        const p = trackPar(), m = medalT(); if (!(p > 90 && p < 300)) bad.push(sd + ': эталонное время ' + Math.round(p) + ' с'); if (!(m.gold < m.silver)) bad.push(sd + ': пороги медалей'); }
+      if (dailySeed(new Date(2026, 11, 16)) !== dailySeed(new Date(2026, 11, 16)) || dailySeed(new Date(2026, 11, 16)) === dailySeed(new Date(2026, 11, 17))) bad.push('трасса дня не зависит от даты');
       ['village', 'town', 'police'].forEach(k => { if (!kinds.has(k)) bad.push('за 40 зёрен ни разу не было: ' + k); });
       return bad; })()""")
     await pg.close()
-    print(('OK  ' if not res else 'FAIL') + ' top/generator: детерминизм, раскладка, 40 зёрен'); [print('     ', x) for x in res[:8]]
+    print(('OK  ' if not res else 'FAIL') + ' top/generator: детерминизм, раскладка, медали, трасса дня, 40 зёрен'); [print('     ', x) for x in res[:8]]
     return not res
 
 async def run_view(b, view):
