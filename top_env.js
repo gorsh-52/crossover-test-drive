@@ -196,6 +196,13 @@ function drawGround(c, W, H, ppm, s0, carSY, camX, L) {
       for (const k of [-1, 1]) for (const ln of [LANE / 2, LANE * 1.5]) for (const o of [-0.8, 0.8]) line(a0, a1, r => r.c0 + k * Math.min(ln, r.RH - LANE / 2) + o);
     }
   }
+  // переход между покрытиями: полосами по 2 м с нарастающей прозрачностью, 10 м в каждую сторону от границы
+  const bandRange = (sA, sB) => { let a0 = -1, a1 = -1; for (let i = 0; i < R.length; i++) if (R[i].s <= sB && R[i].s >= sA) { if (a0 < 0) a0 = i; a1 = i; } if (a0 < 0 || a1 <= a0) return; band(a0, a1, r => r.c0 - r.RH, r => r.c0 + r.RH); };
+  for (const q of LAYOUT) { const b = q[0]; if (b < R[R.length - 1].s - 12 || b > R[0].s + 12) continue; const A = surfaceAt(b - 11), B = surfaceAt(b + 11); if (A === B || A === 'water' || B === 'water') continue;
+    for (let k = 0; k < 5; k++) { c.globalAlpha = 0.12 + 0.13 * k; c.fillStyle = SP[B] || pAsph; bandRange(b - 10 + 2 * k, b - 8 + 2 * k); c.fillStyle = SP[A] || pAsph; c.globalAlpha = 0.64 - 0.13 * k; bandRange(b + 2 * k, b + 2 + 2 * k); }
+    c.globalAlpha = 1; }
+  // снег ложится пятнами до того, как дорога станет накатом
+  for (const [i0, i1, q] of runs(r => r.se > 1.2 && r.se < 1.6 && r.sf !== 'water' ? Math.round((r.se - 1.2) / 0.4 * 5) : -1)) { if (q < 1) continue; const [a0, a1] = ext(i0, i1); c.globalAlpha = q / 6.5; c.fillStyle = SP.packed; band(a0, a1, r => r.c0 - r.RH, r => r.c0 + r.RH); c.globalAlpha = 1; }
   // речки на бродах через всю ширину, с берегами, камышом и рябью
   for (const F of FORDS) {
     const yW0 = carSY - (F.to - s0) * ppm, yW1 = carSY - (F.from - s0) * ppm;
@@ -228,7 +235,7 @@ function collectTrees(W, H, ppm, s0, carSY, camX) {
     else if (ad >= edge - 2.5 && edge < 1e8) { if (h0 > 0.5) continue; kind = 2; }                 // кусты на опушке
     else if (fieldZone(s, side) && ad > fieldStart(s, side) + 8) { if (h0 > 0.025) continue; kind = 1; } // одиночные деревья в поле
     else continue;
-    const se = seasonAt(s), conifer = 0.3 + (se >= 1.6 ? 0.25 : 0) + 0.25 * (noise2(X / 60 + 5, s / 60) - 0.5);
+    const se = seasonAt(s), conifer = 0.3 + 0.25 * clamp((se - 1.2) / 0.8, 0, 1) + 0.25 * (noise2(X / 60 + 5, s / 60) - 0.5);
     const hT = hash(h0 * 9.3), type = kind === 2 ? (hT < 0.5 ? 1 : 2) : hT < conifer * 0.65 ? 0 : hT < conifer ? 3 : hT < conifer + (1 - conifer) * 0.55 ? 1 : 2;
     size = kind === 2 ? 1.6 + hash(h0 * 5.5) * 1.2 : type === 0 ? 3.2 + hash(h0 * 5.5) * 2.6 : 4 + hash(h0 * 5.5) * 3.6;
     const si = Math.min(3, Math.floor(se) + (hash(h0 * 2.2) < se - Math.floor(se) ? 1 : 0));

@@ -10,7 +10,7 @@ const fordDipAt = (x) => FORDS.find(f => x > f.from - FORD_BANK && x < f.to + FO
 const fordAt = (x) => FORDS.find(f => x > f.from && x < f.to);
 const nearFord = (x, m) => FORDS.some(f => x > f.from - m && x < f.to + m);
 let ZONES = [{ from: 300, to: 440, limit: 60, cam: 380 }, { from: 1600, to: 1720, limit: 60, cam: 1660 }, { from: 2600, to: 2720, limit: 60, cam: 2660 }];
-const SEASONS = [[0, 0], [800, 0], [1000, 1], [1600, 1], [1800, 2], [2250, 2], [2450, 3], [9999, 3]];
+const SEASONS = [[0, 0], [650, 0], [1100, 1], [1450, 1], [1950, 2], [2100, 2], [2600, 3], [9999, 3]];   // переходы по 400–500 м, без резкой смены
 const SEASON_NAME = ['осень', 'поздняя осень', 'первый снег', 'зима'];
 const COLORS = [['Белый', '#eeeeea'], ['Белый металлик', '#e3e6e6'], ['Серебристый', '#b4b8bc'], ['Серый металлик', '#6b6e6c'],
   ['Графитовый перламутр', '#4a4d51'], ['Чёрный металлик', '#151618'], ['Тёмно-синий', '#1e3550'], ['Ярко-синий', '#2b5ea6'],
@@ -134,9 +134,9 @@ function stepGame(dt, inp) {
     if (!GAME.camWarn[z.cam] && car.x > z.from - 320 && car.x < z.from) { GAME.camWarn[z.cam] = 1; AUDIO.beep(2); say('Камера через ' + Math.round((z.cam - car.x) / 10) * 10 + ' м: ограничение ' + z.limit, 2.6); }
     if (!GAME.cams[z.cam] && car.x >= z.cam) {
       GAME.cams[z.cam] = 1;
-      if (k > z.limit) { GAME.pen += 10; GAME.viol = (GAME.viol || 0) + 1; ENV.flash = 0.35; say('Камера: ' + Math.round(k) + ' км/ч, штраф +10 с', 2.4); }
-      // погоня: превышение на 20+ или второе нарушение за заезд
-      if ((k > z.limit + 20 || (k > z.limit && GAME.viol >= 2)) && GAME.police.state !== 'chase') { Object.assign(GAME.police, { state: 'chase', x: z.cam + 8, v: 0, t: 0, zone: z.cam, newZone: true }); setTimeout(() => say('Полиция начала погоню!', 2.2), 1200); }
+      // допуск +20 км/ч: штраф и погоня только сверх него
+      if (k > z.limit + 20) { GAME.pen += 10; GAME.viol = (GAME.viol || 0) + 1; ENV.flash = 0.35; say('Камера: ' + Math.round(k) + ' км/ч при ' + z.limit + ', штраф +10 с', 2.4); }
+      if (k > z.limit + 20 && GAME.police.state !== 'chase') { Object.assign(GAME.police, { state: 'chase', x: z.cam + 8, v: 0, t: 0, zone: z.cam, newZone: true }); setTimeout(() => say('Полиция начала погоню!', 2.2), 1200); }
     }
   }
   stepPolice(dt, k);
@@ -152,7 +152,7 @@ function stepPolice(dt, k) {
   P.v += clamp(target - P.v, -8 * dt, POLICE.acc * Math.min(1, mu + 0.2) * dt); P.x += P.v * dt;
   const gap = car.x - P.x;
   if (gap < POLICE.catchGap && P.v >= speed(car) - 1) {
-    P.state = 'done'; GAME.pen += POLICE.fine; car.vx *= 0.2; car.stall = POLICE.stopT; AUDIO.beep(3);
+    P.state = 'done'; GAME.pen += POLICE.fine; car.vx *= 0.2; car.wF *= 0.2; car.wR *= 0.2; car.stall = POLICE.stopT; AUDIO.beep(3);
     say('Остановила полиция: штраф +' + POLICE.fine + ' с', 3);
   } else if (gap > POLICE.giveUp || P.t > POLICE.chaseTime) { P.state = 'done'; say('Ушли от погони', 2); }
 }
@@ -190,12 +190,13 @@ function addDamage(x, why, zone = 'under', at) {
   if (!GAME.leak && zone === 'front' && x >= 0.03 && GAME.zones.front > 0.35 && Math.random() < Math.min(0.45, x * 1.5 + (GAME.zones.front - 0.35) * 0.4)) { GAME.leak = true; setTimeout(() => say('Пробит радиатор: мотор начинает греться', 2.2), 1400); }
   // пробитое колесо: только при сильном ударе и не всегда
   if (!GAME.flat && x > 0.15 && zone !== 'roof' && zone !== 'rear' && Math.random() < Math.min(0.3, x * 1.2)) { GAME.flat = zone === 'left' ? 'left' : zone === 'right' ? 'right' : (Math.random() < 0.5 ? 'left' : 'right'); car.flat = 1; setTimeout(() => say('Пробито колесо: машину тянет ' + (GAME.flat === 'left' ? 'влево' : 'вправо'), 2.2), 900); }
-  if (x >= 0.02) { say(why + ' (' + ZONE_NAME[zone] + '): ' + Math.round(GAME.dmg * 100) + '%', 1.8); if (typeof spawnDebris === 'function') spawnDebris(x, zone, at); }
+  if (x >= 0.02) { if (why) say(why + ' (' + ZONE_NAME[zone] + '): ' + Math.round(GAME.dmg * 100) + '%', 1.8); if (typeof spawnDebris === 'function') spawnDebris(x, zone, at); }
   if (GAME.dmg >= 1) lose('Машина разбита');
 }
 // концепция на тест: канистра ещё и чинит машину на 10% — зоны уменьшаются пропорционально, подвеска может снова заработать
 const CAN_REPAIR = 0.10;
-function canRepair() { const d0 = GAME.dmg; if (d0 <= 0.001) return 0; const d1 = Math.max(0, d0 - CAN_REPAIR), k = d1 / d0; GAME.dmg = d1;
+function canRepair() { const extra = []; if (GAME.flat) { GAME.flat = null; car.flat = 0; extra.push('колесо'); } if (GAME.leak || GAME.heat > 0) { GAME.leak = false; GAME.heat = 0; extra.push('радиатор'); } if (extra.length) setTimeout(() => say('Канистра: починили ' + extra.join(' и '), 1.6), 1900);
+  const d0 = GAME.dmg; if (d0 <= 0.001) return 0; const d1 = Math.max(0, d0 - CAN_REPAIR), k = d1 / d0; GAME.dmg = d1;
   for (const z of ZONES_DMG) GAME.zones[z] *= k; applyZoneEffects(); if (GAME.zones.under < 0.97) GAME.suspBroken = false; return Math.round((d0 - d1) * 100); }
 function lose(reason) { if (GAME.done) return; GAME.done = true; GAME.lost = true; GAME.reason = reason; finishGame(); }
 function canReach(can) { return car.y - ground(car.x) < 1.3; }          // вид сверху переопределяет
@@ -236,7 +237,7 @@ function stepWear(dt, land) {
   // перегрев: разбитый радиатор, мотор глохнет на 3 с, когда стрелка доходит до красного
   // перегрев только при пробитом радиаторе (случайное последствие удара в перед), растёт медленно: ~35–60 с до остановки
   // греется только под нагрузкой (газ), на холостых и стоя остывает
-  if (GAME.leak && !car.dead && INP.gas && car.stall <= 0) GAME.heat += dt * Math.max(0.15, GAME.zones.front - 0.3) * 0.05 * (0.4 + car.rpm / 4000); else GAME.heat = Math.max(0, GAME.heat - dt * 0.03);
+  if (GAME.leak && !car.dead && INP.gas && car.stall <= 0) GAME.heat += dt * Math.max(0.15, GAME.zones.front - 0.3) * 0.03 * (0.4 + car.rpm / 4000);   // ~1–2 мин под газом до остановки else GAME.heat = Math.max(0, GAME.heat - dt * 0.03);
   if (GAME.heat >= 1) { GAME.heat = 0.65; car.stall = 3; say('Перегрев: мотор заглох на 3 с', 2); }
   // сломанная подвеска: днище волочится, быстрее 60 км/ч не едет
   if (GAME.zones.under >= 0.97 && !GAME.suspBroken) { GAME.suspBroken = true; say('Подвеска сломана: быстрее 60 км/ч не поедет', 2.4); }

@@ -106,7 +106,7 @@ function stepTraffic(dt) {
     if (vn >= -0.3) continue;
     const J = -(1 + e) * vn / (1 / M_ME + 1 / m2), dvMe = J / M_ME, dvTh = J / m2;
     const nvMe = [vMe[0] + dvMe * nx, vMe[1] + dvMe * ns];
-    car.vx = Math.max(0, nvMe[0] * hx + nvMe[1] * hy); LAT.vy = nvMe[0] * hy - nvMe[1] * hx;
+    { const v0 = car.vx; car.vx = Math.max(0, nvMe[0] * hx + nvMe[1] * hy); if (v0 > 0.5) { const k = clamp(car.vx / v0, 0, 1.5); car.wF *= k; car.wR *= k; } } LAT.vy = nvMe[0] * hy - nvMe[1] * hx;
     // закрутка: момент от точки удара (по часовой — плюс)
     const cpX = (hp[0] + hit[0]) / 2 - LAT.X, cpS = (hp[1] + hit[1]) / 2 - car.x;
     LAT.r = clamp((LAT.r || 0) - (cpX * ns - cpS * nx) * J / I_ME * 0.3, -1.8, 1.8);
@@ -421,7 +421,12 @@ function update(dt) {
   // подсказка: на переднем приводе застряли в грязи или снегу
   if (car.drive === 'fwd' && INP.gas && v < 3 && LOOSE_FWD[sf] && LOOSE_FWD[sf] < 0.7) { GAME.fwdStuck = (GAME.fwdStuck || 0) + dt; if (GAME.fwdStuck > 1.5 && !GAME.fwdSaid) { GAME.fwdSaid = true; say('Передний привод буксует: включи полный (ПРИВОД)', 2.6); } } else GAME.fwdStuck = 0;
   autoBox();
-  stepGame(dt, { thr: INP.gas ? 1 : 0, brk: INP.brake ? 1 : 0 });
+  let thr = INP.gas ? 1 : 0, brk = INP.brake ? 1 : 0;
+  if (GAME.cruise) {   // круиз: держит разрешённую скорость, заранее сбавляет перед зоной, бродом и трамплином; тормоз выключает, газ — обгон
+    if (INP.brake) { GAME.cruise = false; cruiseBtn(); say('Круиз-контроль выключен', 1.2); }
+    else if (!INP.gas) { const tgt = cruiseTarget(), k = kmh(); GAME.cruiseT = tgt; thr = k < tgt - 1 ? clamp((tgt - k) / 8, 0.25, 1) : 0; brk = k > tgt + 5 ? clamp((k - tgt - 5) / 15, 0.15, 0.6) : 0; }
+  }
+  stepGame(dt, { thr, brk });
   if (GAME.done) return;
   GAME.skid = Math.max(GAME.skid, ['asphalt', 'wet', 'packed', 'ice'].includes(sf) ? GAME.skidLat : 0);
   const vyW = LAT.vy || 0;
@@ -431,16 +436,21 @@ function update(dt) {
   knockSigns();
   for (const J of TRACK.jumps) { GAME.jumpWarn = GAME.jumpWarn || {}; if (!GAME.jumpWarn[J.at] && car.x > J.at - 220 && car.x < J.at) { GAME.jumpWarn[J.at] = 1; AUDIO.beep(2); say('Впереди трамплин через ' + Math.round((J.at - car.x) / 10) * 10 + ' м: сбавь до 60', 2.8); } }
   { const P = GAME.police; for (const z of ZONES) { if (P.zone === z.cam && P.state !== 'idle' && P.ent) continue; const ps = z.cam + 8, pX = cx(ps) + halfAt(ps) + 2.4;
-      if (Math.abs(ps - car.x) < 3.4 && Math.abs(pX - LAT.X) < 1.9 && car.vx > 1.5) { const v0 = car.vx; car.vx *= 0.35; AUDIO.crash(Math.min(1, v0 / 20)); addDamage(Math.max(0, (v0 - 2) * 0.012), 'Врезались в полицию', 'front');
+      if (Math.abs(ps - car.x) < 3.4 && Math.abs(pX - LAT.X) < 1.9 && car.vx > 1.5) { const v0 = car.vx; slowCar(0.35); AUDIO.crash(Math.min(1, v0 / 20)); addDamage(Math.max(0, (v0 - 2) * 0.012), 'Врезались в полицию', 'front');
         if (P.ent && traffic.includes(P.ent) && Math.abs(P.ent.s - car.x) < 60) { P.state = 'chase'; P.t = 0; } else { P.ent = null; Object.assign(P, { state: 'chase', x: ps, v: 0, t: 0, zone: z.cam }); }
         GAME.viol = (GAME.viol || 0) + 1; say('Врезались в полицию: погоня!', 2.2); break; } } }
   const d = LAT.X - cx(car.x);
   const edgeT = settlementEdge(car.x) ?? forestEdge(car.x, Math.sign(d) || 1);
   if (Math.abs(d) > edgeT - 0.6) {
-    const vi = car.vx; LAT.X = cx(car.x) + Math.sign(d) * (edgeT - 0.8); LAT.psi = Math.atan((cx(car.x + 1) - cx(car.x - 1)) / 2); LAT.vy = 0; LAT.r = 0;
-    const relH = LAT.psi - Math.atan((cx(car.x + 1) - cx(car.x - 1)) / 2), zoneT = Math.abs(relH) > 0.22 && Math.sign(relH) === Math.sign(d) ? 'front' : (d > 0 ? 'right' : 'left');
-    AUDIO.crash(Math.min(1, vi / 25)); addDamage(0.03 + vi * 0.025, settlementAt(car.x) ? 'Врезались в забор' : 'Врезались в дерево', zoneT); car.vx *= 0.15;
+    // удар о лес или забор: урон по скорости поперёк кромки; по касательной — царапина и потеря скорости, а не авария
+    const road = Math.atan((cx(car.x + 1) - cx(car.x - 1)) / 2), relH = LAT.psi - road, vi = car.vx;
+    const vn = Math.abs(vi * Math.sin(relH) + (LAT.vy || 0) * Math.cos(relH)) * (Math.sign(relH * d) >= 0 ? 1 : 0.3), headOn = Math.abs(relH) > 0.35 && Math.sign(relH) === Math.sign(d);
+    LAT.X = cx(car.x) + Math.sign(d) * (edgeT - 0.8); LAT.psi = road + relH * 0.3; LAT.vy = 0; LAT.r = 0;
+    const what = settlementAt(car.x) ? 'забор' : 'дерево';
+    if (headOn) { AUDIO.crash(Math.min(1, vi / 25)); addDamage(Math.min(0.5, 0.03 + vn * 0.03), 'Врезались в ' + what, 'front'); slowCar(0.15); }
+    else if (vn > 0.5 || vi > 3) { if ((GAME.scrapeCd || 0) <= 0) { AUDIO.crash(Math.min(0.4, vn / 20)); addDamage(Math.min(0.08, 0.005 + vn * 0.012), vn > 4 ? 'Задели ' + what : '', d > 0 ? 'right' : 'left'); GAME.scrapeCd = 0.4; } slowCar(Math.max(0.6, 1 - 0.5 * dt - vn * 0.03)); }
   }
+  GAME.scrapeCd = Math.max(0, (GAME.scrapeCd || 0) - dt);
   // обочина (2,2 м щебня или наката за краем) не бьёт машину; дальше, по траве и грязи, на скорости выше 60 машина изнашивается, но не больше чем до 50%
   const off = Math.abs(d) > halfAt(car.x) + 2.2;
   if (Math.abs(d) > halfAt(car.x) + 0.3 && baseSurf(car.x) === 'asphalt' && v > 8) { GAME.shoulderT = (GAME.shoulderT || 0) + dt; if (GAME.shoulderT > 1.0) { GAME.shoulderT = -3; policeSaw('езда по обочине'); } } else if ((GAME.shoulderT || 0) > 0) GAME.shoulderT = 0; else GAME.shoulderT = Math.min(0, (GAME.shoulderT || 0) + dt);
@@ -460,8 +470,20 @@ function signList() { const L = []; ZONES.forEach(z => L.push([z.from, 'limit'],
 const signX = (s) => cx(s) + halfAt(s) + 1.4;
 function knockSigns() { GAME.knock = GAME.knock || {};
   for (const [s, kd] of signList()) { if (Math.abs(s - car.x) > 2.6 || GAME.knock[kd + s]) continue; const X = signX(s); if (Math.abs(LAT.X - X) > 1.15) continue;
-    GAME.knock[kd + s] = { side: Math.sign(LAT.X - cx(s)) || 1 }; car.vx *= 0.94; AUDIO.crash(0.22); addDamage(0.006, '', 'front'); say('Сбили знак', 1);
+    GAME.knock[kd + s] = { side: Math.sign(LAT.X - cx(s)) || 1 }; slowCar(0.94); AUDIO.crash(0.22); addDamage(0.006, '', 'front'); say('Сбили знак', 1);
     spawnDebris(0.05, 'front', { X, s }, '#bfc4c8'); } }
+// разрешённая скорость: в зоне — её лимит, вне посёлков — 90; впереди зона, брод или трамплин — сбавляем заранее
+const OPEN_LIMIT = 90;
+function cruiseTarget() { const v = car.vx, z0 = ZONES.find(z => car.x >= z.from && car.x <= z.to); let tgt = z0 ? z0.limit : OPEN_LIMIT;
+  const need = (lim, dist) => { const vl = lim / 3.6; return dist > 0 && dist < Math.max(0, v * v - vl * vl) / (2 * 2.5) + 15; };
+  for (const z of ZONES) if (need(z.limit, z.from - car.x)) tgt = Math.min(tgt, z.limit);
+  for (const F of FORDS) if (need(18, F.from - car.x) || (car.x >= F.from - 2 && car.x <= F.to)) tgt = Math.min(tgt, 18);
+  for (const J of TRACK.jumps) if (need(55, J.at - car.x)) tgt = Math.min(tgt, 55);
+  return tgt; }
+function cruiseBtn() { const b = document.querySelector('[data-act=cruise]'); if (b) b.classList.toggle('awd', !!GAME.cruise); }
+TAP.cruise = () => { if (!GAME.running || GAME.done) return; GAME.cruise = !GAME.cruise; cruiseBtn(); say(GAME.cruise ? 'Круиз-контроль: держу разрешённую скорость. Тормоз — выключить' : 'Круиз-контроль выключен', 1.6); };
+// сбросить скорость вместе с колёсами: иначе колёса крутятся по-старому и мотор уходит в перекрут
+function slowCar(k) { car.vx *= k; car.wF *= k; car.wR *= k; }
 canReach = (can) => Math.abs(LAT.X - (cx(can[0]) + can[1])) < 1.6 && car.y - ground(car.x) < 1.3;
 // заменяем окружение физики на вариант с обочиной
 const _stepGame = stepGame;
@@ -496,12 +518,12 @@ function render90(c, W, H) {
     }
   }
   // знаки и камеры у обочины
-  for (const [s, kd, nm] of settlementSigns()) { const y = SYs(s); if (y < -40 || y > H + 40) continue; const x = SX(cx(s) + halfAt(s) + 1.6); c.font = '700 ' + 0.7 * ppm + 'px system-ui'; const tw = c.measureText(nm).width + 0.6 * ppm;
+  for (const [s, kd, nm] of settlementSigns()) { const y = SYs(s); if (y < -40 || y > H + 40) continue; const x = SX(cx(s) + halfAt(s) + 1.6); c.font = '700 ' + 1.0 * ppm + 'px system-ui'; const tw = c.measureText(nm).width + 0.6 * ppm;
     c.fillStyle = '#fff'; c.fillRect(x - tw / 2, y - 0.6 * ppm, tw, 1.2 * ppm); c.strokeStyle = '#111'; c.lineWidth = 1; c.strokeRect(x - tw / 2, y - 0.6 * ppm, tw, 1.2 * ppm); c.fillStyle = '#111'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(nm, x, y);
     if (kd === 'townEnd') { c.strokeStyle = '#d0202a'; c.lineWidth = 0.12 * ppm; c.beginPath(); c.moveTo(x - tw / 2, y + 0.6 * ppm); c.lineTo(x + tw / 2, y - 0.6 * ppm); c.stroke(); } }
   const signs = []; ZONES.forEach(z => signs.push([z.from, 'limit'], [z.cam, 'cam'], [z.to, 'end']));
   for (const [s, kd] of signs) { if (GAME.knock && GAME.knock[kd + s]) continue;
-    const y = SYs(s); if (y < -40 || y > H + 40) continue; const x = SX(cx(s) + halfAt(s) + 1.3), r = 0.55 * ppm;
+    const y = SYs(s); if (y < -40 || y > H + 40) continue; const x = SX(cx(s) + halfAt(s) + 1.6), r = 1.2 * ppm;
     c.fillStyle = '#666'; c.fillRect(x - 0.06 * ppm, y, 0.12 * ppm, 0.5 * ppm);
     if (kd === 'cam') { c.fillStyle = '#2b5fb0'; c.fillRect(x - r, y - r, 2 * r, 2 * r); c.fillStyle = '#fff'; c.fillRect(x - r * .5, y - r * .3, r, r * .6); }
     else { c.fillStyle = '#fff'; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.lineWidth = 0.1 * ppm; c.strokeStyle = kd === 'limit' ? '#d0202a' : '#333'; c.stroke(); if (kd === 'limit') { c.fillStyle = '#111'; c.font = '800 ' + 0.5 * ppm + 'px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String((ZONES.find(z => z.from === s) || { limit: 60 }).limit), x, y); } else { c.beginPath(); c.moveTo(x - r * .7, y + r * .7); c.lineTo(x + r * .7, y - r * .7); c.stroke(); } }
@@ -602,10 +624,11 @@ function topNight(c, W, H, x, y, ppm, L) {
     const bodies = [{ id: 'me', c: rect(x, y, LAT.psi, 4.84 * ppm, 1.95 * ppm) }].concat(tScreen.map(q => ({ id: q.t, c: rect(q.x, q.y, q.ang, q.t.len * ppm, q.t.wid * ppm) })));
     const srcs = []; if (GAME.lightsF > 0) srcs.push({ id: 'me', p: [x + Math.sin(LAT.psi) * 2.4 * ppm, y - Math.cos(LAT.psi) * 2.4 * ppm], dir: [Math.sin(LAT.psi), -Math.cos(LAT.psi)], far: 30 * ppm });
     for (const q of tScreen) srcs.push({ id: q.t, p: [q.x + Math.sin(q.ang) * q.t.len * ppm / 2, q.y - Math.cos(q.ang) * q.t.len * ppm / 2], dir: [Math.sin(q.ang), -Math.cos(q.ang)], far: 17 * ppm });
-    d.globalCompositeOperation = 'source-over'; d.fillStyle = `rgba(3,6,18,${a})`;
+    d.globalCompositeOperation = 'source-over';
     for (const S of srcs) for (const b of bodies) { if (b.id === S.id) continue; const cxm = b.c.reduce((u2, p) => u2 + p[0], 0) / 4, cym = b.c.reduce((u2, p) => u2 + p[1], 0) / 4, dx = cxm - S.p[0], dy = cym - S.p[1];
       if (dx * S.dir[0] + dy * S.dir[1] <= 0 || Math.hypot(dx, dy) > S.far) continue;
       const pts = []; for (const c2 of b.c) { const ex = c2[0] - S.p[0], ey = c2[1] - S.p[1], l = Math.hypot(ex, ey) || 1; pts.push(half(c2), half([c2[0] + ex / l * S.far, c2[1] + ey / l * S.far])); }
+      const gs = d.createLinearGradient(S.p[0] / 2, S.p[1] / 2, (S.p[0] + S.dir[0] * S.far) / 2, (S.p[1] + S.dir[1] * S.far) / 2); gs.addColorStop(0, `rgba(3,6,18,${a * (S.id === 'me' ? GAME.lightsF / 2 : 0.9)})`); gs.addColorStop(1, 'rgba(3,6,18,0)'); d.fillStyle = gs;
       const poly = hull2(pts); d.beginPath(); poly.forEach((p, i) => i ? d.lineTo(p[0], p[1]) : d.moveTo(p[0], p[1])); d.closePath(); d.fill(); }
     d.fillStyle = `rgba(3,6,18,${a * 0.9})`; for (const b of bodies) { d.beginPath(); b.c.forEach((p, i) => i ? d.lineTo(p[0] / 2, p[1] / 2) : d.moveTo(p[0] / 2, p[1] / 2)); d.closePath(); d.fill(); } }
   c.drawImage(tDark, 0, 0, W, H);
@@ -621,9 +644,9 @@ function topNight(c, W, H, x, y, ppm, L) {
   c.restore();
 }
 const _reset = resetGame;
-resetGame = function () { _reset(); GAME.knock = {}; GAME.viol = 0; GAME.jumpWarn = {}; GAME.shoulderT = 0; GAME.fwdSaid = false; GAME.fwdStuck = 0; GAME.pitN = 0; LAT.X = laneX(car.x, 1, 1); LAT.psi = 0; LAT.steer = 0; LAT.vy = 0; LAT.r = 0; LAT.delta = 0; LAT.vxPrev = undefined; tLeaves = []; tSpray = []; tPuffs = []; traffic = []; ppmS = 0; };
+resetGame = function () { _reset(); GAME.cruise = false; cruiseBtn(); GAME.knock = {}; GAME.viol = 0; GAME.jumpWarn = {}; GAME.shoulderT = 0; GAME.fwdSaid = false; GAME.fwdStuck = 0; GAME.pitN = 0; LAT.X = laneX(car.x, 1, 1); LAT.psi = 0; LAT.steer = 0; LAT.vy = 0; LAT.r = 0; LAT.delta = 0; LAT.vxPrev = undefined; tLeaves = []; tSpray = []; tPuffs = []; traffic = []; ppmS = 0; };
 bindKeys({ ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' },
-  { Digit1: 'drive', Digit2: 'drive', Space: 'drive', KeyM: 'mute', KeyR: 'restart', KeyC: 'cam' });
+  { Digit1: 'drive', Digit2: 'drive', Space: 'drive', KeyM: 'mute', KeyR: 'restart', KeyC: 'cam', KeyK: 'cruise' });
 // ===== HUD: стеклянные чипы сверху, круглый прибор внизу между педалями =====
 // единица интерфейса от CSS-пикселей: на телефоне ~10 px, на большом экране не больше 13, на маленьком не меньше 8
 // компьютер с мышью: педали не нужны (клавиатура), прибор в левом нижнем углу
@@ -650,11 +673,11 @@ function drawHUDTop(c, W, H) {
   // правый край: камера и погоня
   const z = ZONES.find(z => car.x > z.from - 320 && car.x < z.cam + 5 && !GAME.cams[z.cam]), P = GAME.police;
   const edge = (yy, s, col, blink) => { c.font = `700 ${1.1 * u}px system-ui`; const w = c.measureText(s).width + 2 * u; HUD.glass(c, W - L - w, yy, w, 2.6 * u, 1.3 * u, blink ? 0.75 : 0.45); c.fillStyle = col; c.fillRect(W - L - w, yy + 0.5 * u, 0.32 * u, 1.6 * u); HUD.txt(c, s, W - L - w + 1.1 * u, yy + 1.3 * u, 1.1 * u); };
-  let ey = L; if (z) { const over = car.x > z.from && kmh() > z.limit; edge(ey, '📷 ' + z.limit + ' · ' + Math.max(0, Math.round(z.cam - car.x)) + ' м', over ? '#ff4a3a' : '#7aa8ff', over && (GAME.t % 0.6) < 0.3); ey += 3.0 * u; }
+  let ey = L; if (z) { const k = kmh(), over = car.x > z.from - 150 && k > z.limit + 20, near = k > z.limit; edge(ey, '📷 ' + z.limit + ' · ' + Math.max(0, Math.round(z.cam - car.x)) + ' м', over ? '#ff4a3a' : near ? '#ffb020' : '#7aa8ff', over && (GAME.t % 0.6) < 0.3); ey += 3.0 * u; }
   if (P.state === 'chase') { edge(ey, '🚓 ' + Math.max(0, Math.round(car.x - P.x)) + ' м', (GAME.t % 0.4) < 0.2 ? '#ff4a3a' : '#4a7aff', false); ey += 3.0 * u; }
   const Jn = TRACK.jumps.find(J => car.x > J.at - 220 && car.x < J.at + 2); if (Jn) { const fast = kmh() > 60; edge(ey, '⚠ трамплин ' + Math.max(0, Math.round(Jn.at - car.x)) + ' м', '#ffb020', fast && (GAME.t % 0.5) < 0.25); ey += 3.0 * u; }
   // сообщение: одна-две строки над машиной, мелко и полупрозрачно
-  if (GAME.msgT > 0) { c.font = `700 ${1.3 * u}px system-ui`; const lines = wrapLines(c, GAME.msg, W * 0.8), lw = Math.max(...lines.map(l => c.measureText(l).width)) + 2.4 * u, lh = 1.8 * u, bh = lines.length * lh + 1.0 * u, by = Math.max(H * 0.3, 28.6 * u);
+  if (GAME.msgT > 0) { c.font = `700 ${1.3 * u}px system-ui`; const lines = wrapLines(c, GAME.msg, W * 0.8), lw = Math.max(...lines.map(l => c.measureText(l).width)) + 2.4 * u, lh = 1.8 * u, bh = lines.length * lh + 1.0 * u, by = Math.max(H * 0.3, 32.4 * u);
     c.globalAlpha = Math.min(1, GAME.msgT * 3); HUD.glass(c, W / 2 - lw / 2, by, lw, bh, 1.2 * u, 0.55); lines.forEach((l, i) => HUD.txt(c, l, W / 2, by + 0.5 * u + lh * (i + 0.5), 1.3 * u, '#fff', 700, 'center')); c.globalAlpha = 1; }
   // круглый прибор внизу по центру: скорость, передача, обороты, привод
   const R = 3.0 * u, gx = DESK ? L + R + 0.8 * u : W / 2, gy = DESK ? H - R - 2.2 * u : H - 6.6 * u;
@@ -665,7 +688,7 @@ function drawHUDTop(c, W, H) {
   c.strokeStyle = 'rgba(255,255,255,.16)'; c.beginPath(); c.arc(gx, gy, R - 0.25 * u, a0, a1); c.stroke();
   c.strokeStyle = car.rpm > 6400 ? '#ff5a4a' : '#fff'; c.beginPath(); c.arc(gx, gy, R - 0.25 * u, a0, a0 + (a1 - a0) * rv); c.stroke();
   HUD.txt(c, Math.round(kmh()), gx, gy - 0.35 * u, 1.9 * u, '#fff', 800, 'center'); HUD.txt(c, 'D' + (car.gear + 1), gx, gy + 1.25 * u, 0.8 * u, 'rgba(255,255,255,.85)', 700, 'center');
-  HUD.txt(c, car.drive === 'awd' ? '4×4' : 'перед', gx, gy + 2.2 * u, 0.7 * u, car.drive === 'awd' ? '#9dff8a' : '#ffd36b', 700, 'center');
+  HUD.txt(c, (car.drive === 'awd' ? '4×4' : 'перед') + (GAME.cruise ? ' · КК ' + (GAME.cruiseT || '') : ''), gx, gy + 2.2 * u, 0.7 * u, car.drive === 'awd' ? '#9dff8a' : '#ffd36b', 700, 'center');
   c.restore();
 }
 generateTrack(TRACK_PREF.random ? nextTrackSeed() : TRACK_PREF.seed);

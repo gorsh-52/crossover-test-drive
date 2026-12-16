@@ -209,7 +209,7 @@ function drawTree3D(c, t, p) {
   }
 }
 function drawSign3D(c, X, s, kd, nm) {
-  const kn = GAME.knock && GAME.knock[kd + s], b = tiltProj(X, s, 0), tp = kn ? tiltProj(X + kn.side * 2.1, s + 0.9, 0.12) : tiltProj(X, s, 2.3); if (!b || !tp) return; const k = tp.k, r = 0.42 * k;
+  const kn = GAME.knock && GAME.knock[kd + s], b = tiltProj(X, s, 0), tp = kn ? tiltProj(X + kn.side * 2.1, s + 0.9, 0.12) : tiltProj(X, s, 3.4); if (!b || !tp) return; const k = tp.k, r = 1.1 * k;   // знаки крупнее реальных (щит 2,2 м), чтобы читались с высоты камеры
   c.strokeStyle = '#777'; c.lineWidth = Math.max(1, 0.08 * k); c.beginPath(); c.moveTo(b.x, b.y); c.lineTo(tp.x, tp.y); c.stroke();
   c.textAlign = 'center'; c.textBaseline = 'middle';
   if (kd === 'cam') { c.fillStyle = '#2b5fb0'; c.fillRect(tp.x - r, tp.y - r, 2 * r, 2 * r); c.fillStyle = '#fff'; c.fillRect(tp.x - r * .5, tp.y - r * .3, r, r * .6); }
@@ -281,7 +281,9 @@ function tiltNight(c, W, H, L) {
     const occ = bodies.filter(b => b.id !== self && Math.hypot(b.X - src[0], b.s - src[1]) < near + far && ((b.X - src[0]) * fw[0] + (b.s - src[1]) * fw[1]) > 0);
     if (!occ.length) return;
     d.save(); d.beginPath(); [p1, p2, p3, p4].forEach(p => d.lineTo(p.x / 2, p.y / 2)); d.closePath(); d.clip();
-    d.globalCompositeOperation = 'source-over'; d.fillStyle = `rgba(3,6,18,${a})`;
+    // тень темнеет ровно настолько, насколько здесь светила фара: тот же градиент, без резких прямоугольников
+    const gs = d.createLinearGradient(c0.x / 2, c0.y / 2, c1.x / 2, c1.y / 2); gs.addColorStop(0, `rgba(3,6,18,${a * alpha})`); gs.addColorStop(1, 'rgba(3,6,18,0)');
+    d.globalCompositeOperation = 'source-over'; d.fillStyle = gs;
     for (const b of occ) { const poly = shadowWorld(src, boxCorners(b.X, b.s, b.yaw, b.len, b.wid), far + 10).map(([x, y]) => tiltProj(x, y, 0)); if (poly.some(p => !p)) continue;
       d.beginPath(); poly.forEach((p, i) => i ? d.lineTo(p.x / 2, p.y / 2) : d.moveTo(p.x / 2, p.y / 2)); d.closePath(); d.fill(); }
     d.restore();

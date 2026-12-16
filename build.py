@@ -23,7 +23,8 @@ btn_top = '''<div class="btn ped" data-act="left" style="left:calc(var(--u)*0.9)
 <div class="btn chip" data-act="mute" style="right:calc(var(--u)*0.9 + env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + var(--u)*12.4)">🔊</div>
 <div class="btn chip" data-act="restart" style="right:calc(var(--u)*0.9 + env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + var(--u)*16.2)">↻</div>
 <div class="btn chip" data-act="cam" style="right:calc(var(--u)*0.9 + env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + var(--u)*20.0)">60°</div>
-<div class="btn chip" data-act="garage" style="right:calc(var(--u)*0.9 + env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + var(--u)*23.8)">🏠</div>'''
+<div class="btn chip" data-act="garage" style="right:calc(var(--u)*0.9 + env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + var(--u)*23.8)">🏠</div>
+<div class="btn chip" data-act="cruise" style="right:calc(var(--u)*0.9 + env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + var(--u)*27.6)">КК</div>'''
 SEARCH = {'side': 'Браузерная 2D-гонка с видом сбоку: кроссовер едет 3 км от осени к зиме по асфальту, грязи, броду и гололёду, мимо камер скорости. Меняются погода и время суток, летят листья и снег. Ручная коробка на 7 передач с лепестками и зонами переключения, бензин и повреждения, передний и полный привод. Работает на телефоне в горизонтальной ориентации и с клавиатуры.',
           'top': 'Браузерная 2D-гонка с видом сверху: кроссовер едет по извилистой дороге 3 км от осени к зиме через грязь, брод и гололёд, мимо камер скорости. Погода и время суток меняются. Коробка автомат, на дороге встречный и попутный трафик, есть бензин и повреждения. Вертикальный экран телефона. Работает на телефоне и с клавиатуры.'}
 ROT = {'side': ('@media (orientation:portrait) and (pointer:coarse){#rotate{display:flex}}', 'Вид сбоку работает в горизонтальной ориентации'),
