@@ -441,9 +441,10 @@ function update(dt) {
     const relH = LAT.psi - Math.atan((cx(car.x + 1) - cx(car.x - 1)) / 2), zoneT = Math.abs(relH) > 0.22 && Math.sign(relH) === Math.sign(d) ? 'front' : (d > 0 ? 'right' : 'left');
     AUDIO.crash(Math.min(1, vi / 25)); addDamage(0.03 + vi * 0.025, settlementAt(car.x) ? 'Врезались в забор' : 'Врезались в дерево', zoneT); car.vx *= 0.15;
   }
-  const off = Math.abs(d) > halfAt(car.x) + 0.9;
+  // обочина (2,2 м щебня или наката за краем) не бьёт машину; дальше, по траве и грязи, на скорости выше 60 машина изнашивается, но не больше чем до 50%
+  const off = Math.abs(d) > halfAt(car.x) + 2.2;
   if (Math.abs(d) > halfAt(car.x) + 0.3 && baseSurf(car.x) === 'asphalt' && v > 8) { GAME.shoulderT = (GAME.shoulderT || 0) + dt; if (GAME.shoulderT > 1.0) { GAME.shoulderT = -3; policeSaw('езда по обочине'); } } else if ((GAME.shoulderT || 0) > 0) GAME.shoulderT = 0; else GAME.shoulderT = Math.min(0, (GAME.shoulderT || 0) + dt);
-  if (off && v > 2) { GAME.dirt = Math.min(1, GAME.dirt + dt * 0.08); if (v > 12) addDamage(dt * (v - 12) * 0.0025, 'Вылет', 'under'); if (!offSaid) { say('Вылет с трассы: машина бьётся', 1.4); offSaid = true; } }
+  if (off && v > 2) { GAME.dirt = Math.min(1, GAME.dirt + dt * 0.08); if (v > 17 && GAME.dmg < 0.5) addDamage(dt * (v - 17) * 0.0009, 'Вылет', 'under'); if (!offSaid && v > 17) { say('Съехали с дороги: на скорости машина бьётся', 1.6); offSaid = true; } }
   else if (!off) offSaid = false;
 }
 function spawnDebris(x, zone, at, colOther) {

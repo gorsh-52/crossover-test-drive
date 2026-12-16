@@ -193,6 +193,10 @@ function addDamage(x, why, zone = 'under', at) {
   if (x >= 0.02) { say(why + ' (' + ZONE_NAME[zone] + '): ' + Math.round(GAME.dmg * 100) + '%', 1.8); if (typeof spawnDebris === 'function') spawnDebris(x, zone, at); }
   if (GAME.dmg >= 1) lose('Машина разбита');
 }
+// концепция на тест: канистра ещё и чинит машину на 10% — зоны уменьшаются пропорционально, подвеска может снова заработать
+const CAN_REPAIR = 0.10;
+function canRepair() { const d0 = GAME.dmg; if (d0 <= 0.001) return 0; const d1 = Math.max(0, d0 - CAN_REPAIR), k = d1 / d0; GAME.dmg = d1;
+  for (const z of ZONES_DMG) GAME.zones[z] *= k; applyZoneEffects(); if (GAME.zones.under < 0.97) GAME.suspBroken = false; return Math.round((d0 - d1) * 100); }
 function lose(reason) { if (GAME.done) return; GAME.done = true; GAME.lost = true; GAME.reason = reason; finishGame(); }
 function canReach(can) { return car.y - ground(car.x) < 1.3; }          // вид сверху переопределяет
 function stepWear(dt, land) {
@@ -251,7 +255,7 @@ function stepWear(dt, land) {
   if (car.dead && GAME.fuel <= 0) { GAME.emptyT = speed(car) < 0.6 ? GAME.emptyT + dt : 0; if (GAME.emptyT > 1.5) { lose('Кончился бензин'); return; } }
   for (const can of CANS) if (!GAME.cans[can[0]] && car.x >= can[0]) {
     GAME.cans[can[0]] = canReach(can) ? 1 : -1;
-    if (GAME.cans[can[0]] > 0) { GAME.fuel = Math.min(100, GAME.fuel + CAN_FUEL); GAME.lowFuelSaid = GAME.fuel < 15; AUDIO.pickup(); say('Канистра: +' + CAN_FUEL + '% бензина', 1.4); if (car.dead && GAME.fuel > 0 && !GAME.lost) { car.dead = false; } }
+    if (GAME.cans[can[0]] > 0) { GAME.fuel = Math.min(100, GAME.fuel + CAN_FUEL); GAME.lowFuelSaid = GAME.fuel < 15; AUDIO.pickup(); const fixed = canRepair(); say('Канистра: +' + CAN_FUEL + '% бензина' + (fixed ? ', ремонт −' + fixed + '%' : ''), 1.8); if (car.dead && GAME.fuel > 0 && !GAME.lost) { car.dead = false; } }
   }
 }
 function toggleDrive() { if (!GAME.running || GAME.done) return; car.drive = car.drive === 'fwd' ? 'awd' : 'fwd'; { const b = document.querySelector('[data-act=drive]'); if (b) b.classList.toggle('awd', car.drive === 'awd'); } say(car.drive === 'awd' ? 'Полный привод' : 'Передний привод', 1); }
