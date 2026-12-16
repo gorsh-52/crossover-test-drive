@@ -38,7 +38,7 @@ const trafficOk = (s) => { const b = baseSurf(s); return b === 'asphalt' || b ==
 const laneXc = (s, dir, lp) => cx(s) + dir * Math.min(LANE / 2 + lp * LANE, halfAt(s) - LANE / 2);
 function pickType() { let r = Math.random(); for (const t of TTYPES) { if ((r -= t[4]) <= 0) return t; } return TTYPES[0]; }
 function spawnTraffic() {
-  const stT = settlementAt(car.x + 100), cap = Math.round(3 + 9 * clamp(car.x / TRACK_LEN, 0, 1)) + (stT && stT.type === 'town' ? 4 : 0);
+  const stT = settlementAt(car.x + 100), cap = Math.round((3 + 9 * clamp(car.x / TRACK_LEN, 0, 1) + (stT && stT.type === 'town' ? 4 : 0)) * DIFFK.traffic);
   for (let tries = 0; tries < 8 && traffic.length < cap; tries++) {
     const dir = Math.random() < 0.5 ? -1 : 1, s = car.x + (dir < 0 ? 170 + Math.random() * 200 : 90 + Math.random() * 200);
     if (s > TRACK_LEN - 40 || !trafficOk(s)) continue;
@@ -212,7 +212,7 @@ function stepPoliceTop(dt) {
   P.t += dt;
   if (caught) { P.state = 'done'; GAME.pen += POL.fine; car.stall = 4; AUDIO.beep(3); say('Остановила полиция: штраф +' + POL.fine + ' с', 3); }
   else if (!alive) { P.state = 'done'; say('Полиция разбита: погоня окончена', 2.6); }
-  else if (allFar || P.t > POL.chaseTime) { P.state = 'done'; say('Ушли от погони', 2); }
+  else if (allFar || P.t > POL.chaseTime) { P.state = 'done'; if (GAME.st) GAME.st.esc++; say('Ушли от погони', 2); }
 }
 function stepPoliceCar(e, dt, P) {
   e.flash = P.state === 'chase' && !e.broken && (GAME.t % 0.4) < 0.2;
@@ -230,7 +230,7 @@ function stepPoliceCar(e, dt, P) {
     else if (e.wait > 0) { e.wait -= dt; Xt = X; }
     else {
       e.ambush = false;
-      const vMax = POL.vmax * Math.min(1, mu + 0.55);
+      const vMax = POL.vmax * DIFFK.pol * Math.min(1, mu + 0.55);
       if (gap > 14) {
         vDes = Math.min(vMax + Math.max(0, gap - 40) * 0.08, car.vx + 15 + gap * 0.3); e.pit = 0; e.side = 0;
         // ехать за нами, объезжая попутных и встречных
@@ -658,7 +658,7 @@ const HUD = { rr(c, x, y, w, h, r) { c.beginPath(); if (c.roundRect) c.roundRect
   bar(c, x, y, w, h, v, col) { c.fillStyle = 'rgba(255,255,255,.18)'; HUD.rr(c, x, y, w, h, h / 2); c.fill(); c.fillStyle = col; HUD.rr(c, x, y, Math.max(h, w * clamp(v, 0, 1)), h, h / 2); c.fill(); } };
 function wrapLines(c, s, maxW) { const words = s.split(' '), out = []; let line = ''; for (const w of words) { const tl = line ? line + ' ' + w : w; if (c.measureText(tl).width > maxW && line) { out.push(line); line = w; } else line = tl; } if (line) out.push(line); return out.slice(0, 2); }
 function drawHUDTop(c, W, H) {
-  const u = hudUnit(), L = 1.2 * u; c.save();
+  const u = hudUnit(), L = 1.6 * u; c.save();
   // левый чип: время, штраф, бензин, повреждения
   HUD.glass(c, L, L, 13.4 * u, 6.6 * u, 1.4 * u);
   const w1 = HUD.txt(c, fmt(GAME.t), L + u, L + 1.9 * u, 1.55 * u); if (GAME.pen) HUD.txt(c, '+' + GAME.pen + ' с', L + u + w1 + 0.5 * u, L + 1.9 * u, 1.1 * u, '#ff8a7a');
@@ -669,7 +669,7 @@ function drawHUDTop(c, W, H) {
   const warn = []; if (GAME.flat) warn.push('колесо пробито'); if (GAME.leak && GAME.heat > 0.15) warn.push('мотор ' + Math.round(GAME.heat * 100) + '° из 100'); if (GAME.suspBroken) warn.push('подвеска: до 60'); if (car.stall > 0) warn.push('заглох ' + car.stall.toFixed(1) + ' с');
   let wy = L + 7.2 * u; for (const w of warn) { c.font = `700 ${0.95 * u}px system-ui`; const tw = c.measureText(w).width + 1.6 * u; c.fillStyle = 'rgba(150,25,15,.72)'; HUD.rr(c, L, wy, tw, 2.0 * u, u); c.fill(); HUD.txt(c, w, L + 0.8 * u, wy + 1.0 * u, 0.95 * u, '#ffe1d8'); wy += 2.4 * u; }
   // прогресс трассы — тонкая линия по верхнему краю
-  HUD.bar(c, 0, 0, W, 0.3 * u, car.x / TRACK_LEN, 'rgba(255,211,77,.9)');
+  drawProgressTop(c, W, u);
   // правый край: камера и погоня
   const z = ZONES.find(z => car.x > z.from - 320 && car.x < z.cam + 5 && !GAME.cams[z.cam]), P = GAME.police;
   const edge = (yy, s, col, blink) => { c.font = `700 ${1.1 * u}px system-ui`; const w = c.measureText(s).width + 2 * u; HUD.glass(c, W - L - w, yy, w, 2.6 * u, 1.3 * u, blink ? 0.75 : 0.45); c.fillStyle = col; c.fillRect(W - L - w, yy + 0.5 * u, 0.32 * u, 1.6 * u); HUD.txt(c, s, W - L - w + 1.1 * u, yy + 1.3 * u, 1.1 * u); };

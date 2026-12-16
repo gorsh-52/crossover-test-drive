@@ -54,53 +54,8 @@ function planeAt(c, X, s, yaw, z, fn) {
 // квадрилатерал по четырём точкам корпуса на заданных высотах
 function quad(c, pts, fill) { if (pts.some(p => !p)) return; c.fillStyle = fill; c.beginPath(); pts.forEach(p => c.lineTo(p.x, p.y)); c.closePath(); c.fill(); }
 function drawMyCar3D(c) {
-  const hAir = Math.max(0, car.y - ground(car.x) - 0.62), yaw = LAT.psi, X = LAT.X, s = car.x, z0 = 0.32 + hAir - GAME.zones.under * 0.12, zS = 1.0 + hAir - GAME.zones.under * 0.12, zR = 1.62 + hAir - GAME.zones.under * 0.12 - GAME.zones.roof * 0.4;
-  const Z = GAME.zones, col = GAME.color, fC = Z.front * 0.45, rC = Z.rear * 0.35;
-  const fw = [Math.sin(yaw), Math.cos(yaw)], rt = [Math.cos(yaw), -Math.sin(yaw)];
-  const L = (fx, rx, z) => tiltProj(X + fw[0] * fx + rt[0] * rx, s + fw[1] * fx + rt[1] * rx, z);
-  // нижний кузов: до линии плеча
-  const front = 2.38 - fC, rear = -2.46 + rC, wb = 0.95;
-  const faceVis = (nx, ns, px, ps) => nx * (TCAM.camX - px) + ns * (TCAM.camS - ps) > 0;
-  // колёса: шины под кузовом, передние поворачиваются вместе с рулём, крутятся полосками протектора
-  for (const [ax, sd] of [[1.47, -1], [1.47, 1], [-1.48, -1], [-1.48, 1]]) {
-    const wx = X + fw[0] * ax + rt[0] * sd * 0.8, ws = s + fw[1] * ax + rt[1] * sd * 0.8, wy = yaw + (ax > 0 ? (LAT.delta || 0) : 0);
-    drawBox3D(c, wx, ws, hAir + Math.max(0, 0.02 - GAME.zones.under * 0.05), wy, 0.72, 0.27, 0.68, '#18191b', (cc) => { cc.fillStyle = '#222326'; cc.fillRect(-0.135, -0.36, 0.27, 0.72); }, (name, pts) => { if (name !== 'left' && name !== 'right') return; const [a1, b1, c1, d1] = pts, ph = ((car.aF || 0) * (ax > 0 ? 1 : 1)) % 1;
-      c.strokeStyle = 'rgba(60,62,66,.6)'; c.lineWidth = 1; for (let k = 0; k < 3; k++) { const f = ((k / 3 + ph * 0.159) % 1 + 1) % 1; c.beginPath(); c.moveTo(a1.x + (b1.x - a1.x) * f, a1.y + (b1.y - a1.y) * f); c.lineTo(d1.x + (c1.x - d1.x) * f, d1.y + (c1.y - d1.y) * f); c.stroke(); }
-    });
-  }
-  // контур нижнего кузова: перед и зад укорочены, бока вдавлены посередине по ударам
-  const dL = Z.left * 0.32, dR = Z.right * 0.32, mid = -0.05, cxm = (front + rear) / 2;
-  const P = [[front, -wb], [front, wb], [mid, wb - dR], [rear, wb], [rear, -wb], [mid, -wb + dL]];
-  for (let i = 0; i < P.length; i++) {
-    const [a1, b1] = P[i], [a2, b2] = P[(i + 1) % P.length], name = a1 === front && a2 === front ? 'front' : a1 === rear && a2 === rear ? 'rear' : 'side';
-    const ex = a2 - a1, ey = b2 - b1, nl = Math.hypot(ex, ey) || 1, mx = (a1 + a2) / 2, my = (b1 + b2) / 2;
-    let lnx = ey / nl, lny = -ex / nl; if (lnx * (mx - cxm) + lny * my < 0) { lnx = -lnx; lny = -lny; }
-    const nx = fw[0] * lnx + rt[0] * lny, ns = fw[1] * lnx + rt[1] * lny;
-    if (!faceVis(nx, ns, X + fw[0] * mx + rt[0] * my, s + fw[1] * mx + rt[1] * my)) continue;
-    quad(c, [L(a1, b1, z0), L(a2, b2, z0), L(a2, b2, zS), L(a1, b1, zS)], shade(col, name === 'rear' ? 0.6 : name === 'front' ? 0.85 : 0.72));
-    if (name === 'rear') {                                    // фонари и стоп-сигналы на корме
-      const on = INP.brake && GAME.running, lit = GAME.lightsR;
-      for (const [k, sd] of [[0, -1], [1, 1]]) { const ok = lit > k; quad(c, [L(rear, sd * 0.88, zS - 0.12), L(rear, sd * 0.45, zS - 0.12), L(rear, sd * 0.45, zS - 0.03), L(rear, sd * 0.88, zS - 0.03)], ok ? (on ? '#ff2a1a' : '#9a1010') : '#1c1c1e'); }
-    }
-    if (name === 'front') for (const [k, sd] of [[0, -1], [1, 1]]) quad(c, [L(front, sd * 0.88, zS - 0.16), L(front, sd * 0.42, zS - 0.16), L(front, sd * 0.42, zS - 0.06), L(front, sd * 0.88, zS - 0.06)], GAME.lightsF > k ? '#fff4d6' : '#1c1c1e');
-  }
-  // крышка нижнего кузова на уровне плеча: без неё между кормой и спрайтом просвечивала земля
-  { const pts = P.map(([a, b]) => L(a, b, zS)); if (pts.every(Boolean)) { c.fillStyle = shade(col, 0.9); c.beginPath(); pts.forEach((q, i) => i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)); c.closePath(); c.fill(); } }
-  // плоскость плеча: весь спрайт сверху (капот, багажник), потом кабина со стёклами и крыша
-  const sprite = (cc, clip) => { cc.rotate(-Math.PI / 2); if (clip) { cc.beginPath(); cc.rect(-1.78, -0.66, 2.0, 1.32); cc.clip(); }
-    const lay = (img, a) => { if (a <= 0.01) return; cc.globalAlpha = Math.min(1, a); crumpleDraw(cc, img, FRAME.x0, -1.1, FRAME.w, 2.2, fC, rC); cc.globalAlpha = 1; };
-    lay(getTinted(col).top, 1); lay(ART.topDirt, GAME.dirt * 0.8); for (const k of ['front', 'rear', 'left', 'right', 'roof']) lay(ART.topZ[k], Z[k] * 1.4); };
-  planeAt(c, X, s, yaw, zS, (cc) => { cc.save(); sprite(cc, false); cc.restore(); });
-  // кабина: усечённая коробка, грани — тёмное стекло
-  const cb = [[0.9, -0.8 + dL * 0.6], [-2.0, -0.8 + dL * 0.4], [-2.0, 0.8 - dR * 0.4], [0.9, 0.8 - dR * 0.6]], ct = [[0.22, -0.66 + dL * 0.5], [-1.78, -0.66 + dL * 0.3], [-1.78, 0.66 - dR * 0.3], [0.22, 0.66 - dR * 0.5]];
-  for (let i = 0; i < 4; i++) { const j = (i + 1) % 4, a = cb[i], b = cb[j], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
-    const ex = b[0] - a[0], ey = b[1] - a[1], nl = Math.hypot(ex, ey), lnx = ey / nl, lny = -ex / nl;   // наружная нормаль в локальных
-    const nx = fw[0] * lnx + rt[0] * lny, ns = fw[1] * lnx + rt[1] * lny;
-    if (!faceVis(nx, ns, X + fw[0] * mx + rt[0] * my, s + fw[1] * mx + rt[1] * my)) continue;
-    quad(c, [L(a[0], a[1], zS), L(b[0], b[1], zS), L(ct[j][0], ct[j][1], zR), L(ct[i][0], ct[i][1], zR)], 'rgba(28,36,46,.95)'); }
-  planeAt(c, X, s, yaw, zR, (cc) => { cc.save(); sprite(cc, true); if (GAME.snowRoof > 0.02) { cc.globalAlpha = Math.min(1, GAME.snowRoof * 1.2); cc.fillStyle = '#f6f9fb'; cc.fillRect(-1.75, -0.62, 1.95, 1.24); cc.globalAlpha = 1; }
-    const crackA = clamp(Math.max((Z.front - 0.3) / 0.4, (Z.roof - 0.2) / 0.4), 0, 1); if (crackA > 0) { cc.globalAlpha = crackA; cc.drawImage(ART.crack, 0.0, -0.45, 0.9, 0.9); cc.globalAlpha = 1; } cc.restore(); });
-  return L(1.8, 0, zS + 0.1);
+  const hAir = Math.max(0, car.y - ground(car.x) - 0.62), Z = GAME.zones;
+  return drawCarModel(c, 'crossover', LAT.X, car.x, hAir - Z.under * 0.1, LAT.psi, GAME.color, { dmg: Z, steer: LAT.delta || 0, lightsF: GAME.lightsF, lightsR: GAME.lightsR, braking: INP.brake && GAME.running, dirt: GAME.dirt });
 }
 function render3d(c, W, H) {
   // качество подстраивается под телефон: если кадр дольше 24 мс, проецируем реже и буфер мельче
@@ -154,12 +109,10 @@ function render3d(c, W, H) {
   const vis = (p, m) => p && p.y < H + m * p.k && p.y > -m * p.k - 40;
   for (const t of trees) { if (t.s > sFar - 2 || t.s < sNear - 4) continue; const p = tiltProj(t.X, t.s, 0); if (vis(p, 4)) { objs.push({ z: p.zc, f: () => drawTree3D(c, t, p) }); TILT.maxPx = Math.max(TILT.maxPx, p.k * t.size * 1.1); } }
   tScreen = [];
-  for (const t0 of traffic) { const X0 = tPos(t0), p = tiltProj(X0, t0.s, 0); if (t0.s > sFar || t0.s + t0.len / 2 < sNear || !vis(p, t0.len)) continue;
-    const yaw = tYaw(t0), D = t0.dmg, cF = D.front * 0.9, cR = D.rear * 0.7, wL = D.left * 0.3, wR = D.right * 0.3, fx = Math.sin(yaw), fs = Math.cos(yaw), sh = (cR - cF) / 2, sw = (wL - wR) / 2;
-    const X = X0 + fx * sh + fs * sw, t = (cF || cR || wL || wR) ? Object.assign(Object.create(t0), { len: t0.len - cF - cR, wid: t0.wid - wL - wR, s: t0.s + fs * sh - fx * sw, flat3d: true }) : t0;
+  for (const t of traffic) { const X = tPos(t), p = tiltProj(X, t.s, 0); if (t.s > sFar || t.s + t.len / 2 < sNear || !vis(p, t.len)) continue;
+    const yaw = tYaw(t);
     TILT.maxPx = Math.max(TILT.maxPx, p.k * t.len);
-    const nearW = p.zc < 70;
-    objs.push({ z: p.zc, f: () => { if (nearW) for (const ax of [t.len / 2 - 0.95, -t.len / 2 + 1.0]) for (const sd of [-1, 1]) drawBox3D(c, X + fx * ax + fs * sd * (t.wid / 2 - 0.14), t.s + fs * ax - fx * sd * (t.wid / 2 - 0.14), 0, yaw, t.kind === 'truck' || t.kind === 'bus' ? 1.0 : 0.66, 0.26, t.kind === 'truck' || t.kind === 'bus' ? 0.95 : 0.62, '#18191b', (cc) => { cc.fillStyle = '#222326'; cc.fillRect(-0.13, -0.33, 0.26, 0.66); });
+    objs.push({ z: p.zc, f: () => {
       drawTraffic3D(c, X, t.s, yaw, t, blinkOn);
       if (t.police && t.flash !== undefined && GAME.police.state === 'chase') { const q = tiltProj(X, t.s, 1.7); if (q) { c.save(); c.globalCompositeOperation = 'lighter'; const g = c.createRadialGradient(q.x, q.y, 0, q.x, q.y, 2.2 * q.k); g.addColorStop(0, t.flash ? 'rgba(255,40,40,.75)' : 'rgba(40,90,255,.75)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(q.x - 2.2 * q.k, q.y - 2.2 * q.k, 4.4 * q.k, 4.4 * q.k); c.restore(); } }
       tScreen.push({ t, X, yaw }); } });
@@ -171,9 +124,9 @@ function render3d(c, W, H) {
     objs.push({ z: q.zc - 0.5, f: () => { const r = puffR(pf) * q.k, g = c.createRadialGradient(q.x, q.y, 0, q.x, q.y, r); g.addColorStop(0, `rgba(${pf.col},${puffA(pf)})`); g.addColorStop(1, `rgba(${pf.col},0)`); c.fillStyle = g; c.fillRect(q.x - r, q.y - r, 2 * r, 2 * r); } }); }
   for (const sp of policeSpots()) { if (sp.s > sFar || sp.s < sNear) continue; const X = sp.chase ? (GAME.police.X || laneXc(sp.s, 1, 1)) : cx(sp.s) + halfAt(sp.s) + 2.4, p = tiltProj(X, sp.s, 0); if (!vis(p, 5)) continue;
     const yaw = Math.atan((cx(sp.s + 1) - cx(sp.s - 1)) / 2), fl = sp.chase && (GAME.t % 0.4) < 0.2;
-    objs.push({ z: p.zc, f: () => { drawBox3D(c, X, sp.s, 0.3, yaw, 4.8, 1.85, 1.2, '#e8e9e7', (cc) => drawPoliceRoof(cc, 1, fl));
+    objs.push({ z: p.zc, f: () => { drawCarModel(c, 'police', X, sp.s, 0, yaw, '#eef0ee', { police: true, flash: fl });
       if (sp.chase) { const q = tiltProj(X, sp.s, 1.7); if (q) { c.save(); c.globalCompositeOperation = 'lighter'; const g = c.createRadialGradient(q.x, q.y, 0, q.x, q.y, 2.2 * q.k); g.addColorStop(0, fl ? 'rgba(255,40,40,.75)' : 'rgba(40,90,255,.75)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(q.x - 2.2 * q.k, q.y - 2.2 * q.k, 4.4 * q.k, 4.4 * q.k); c.restore(); } } } }); }
-  const pc = tiltProj(LAT.X, car.x, 0); let hood = null; if (pc) objs.push({ z: pc.zc, f: () => { hood = drawMyCar3D(c); } });
+  const pc = tiltProj(LAT.X, car.x, 0); let hood = null; if (pc) objs.push({ z: pc.zc, f: () => { hood = drawMyCar3D(c); } }); ghostDraw(objs, c);
   objs.sort((a, b) => b.z - a.z); for (const ob of objs) ob.f();
   TILT.minZ = objs.length ? Math.min(...objs.map(o => o.z)) : 99; TILT.nObj = objs.length;
   if (hood) smokeStep(c, hood.x, hood.y, hood.k, 1 / 60);
@@ -196,17 +149,36 @@ function render3d(c, W, H) {
   if (ENV.flash > 0) { c.fillStyle = `rgba(255,255,255,${ENV.flash * 2})`; c.fillRect(0, 0, W, H); }
   drawHUDTop(c, W, H);
 }
+// деревья стопкой срезов: крона породы и сезона рисуется 16 слоями по высоте, снизу темнее; готовый спрайт кэшируется по углу взгляда
+const TREE_S = 64, TREE_BINS = [0.6, 0.85, 1.08, 1.3];
+function treeShape(t) { const bush = t.kind === 2; return t.type === 0 ? { Hn: 2.18, z0: 0.12, prof: (u) => 1 - u * 0.95 } : t.type === 3 && !bush ? { Hn: 1.5, z0: 0.5, prof: (u) => Math.sin(Math.PI * (0.15 + u * 0.8)) * 0.85 } : { Hn: bush ? 0.8 : 1.45, z0: bush ? 0.02 : 0.36, prof: (u) => Math.sin(Math.PI * (0.08 + u * 0.88)) }; }
+function tree3DSprite(t, bin) {
+  const key = (t.kind === 2 ? 'b' : 't') + bin; t.spr.s3 = t.spr.s3 || {}; if (t.spr.s3[key]) return t.spr.s3[key];
+  const S = TREE_S, e = TREE_BINS[bin], se = Math.sin(e), ce = Math.cos(e), sh = treeShape(t), m = 4;
+  const w = Math.ceil(S * 1.05) + m * 2, h = Math.ceil(S * (se * 1.05 + sh.Hn * ce)) + m * 2, ax = w / 2, ay = h - m - S * se * 0.52;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const q = cv.getContext('2d');
+  const tmp = document.createElement('canvas'); tmp.width = tmp.height = S; const tq = tmp.getContext('2d');
+  if (sh.z0 > 0.05) { q.strokeStyle = t.type === 1 ? '#d8d2c4' : '#4a3626'; q.lineWidth = Math.max(1.5, S * 0.05); q.beginPath(); q.moveTo(ax, ay); q.lineTo(ax, ay - sh.Hn * 0.8 * ce * S); q.stroke(); if (t.type === 1) { q.strokeStyle = '#2a2a2a'; q.lineWidth = 1; for (let i = 1; i < 5; i++) { const y = ay - sh.z0 * ce * S * i / 5; q.beginPath(); q.moveTo(ax - 1, y); q.lineTo(ax + 1, y); q.stroke(); } } }
+  const N = 16;
+  for (let i = 0; i < N; i++) { const u = i / (N - 1), z = sh.z0 + (sh.Hn - sh.z0) * u, r = Math.max(0.05, sh.prof(u)) * 0.525;
+    tq.globalCompositeOperation = 'copy'; tq.drawImage(t.spr.img, 0, 0, S, S); tq.globalCompositeOperation = 'source-atop'; tq.fillStyle = `rgba(0,0,0,${(1 - u) * 0.45})`; tq.fillRect(0, 0, S, S);
+    if (u > 0.7) { tq.fillStyle = `rgba(255,250,220,${(u - 0.7) * 0.25})`; tq.fillRect(0, 0, S, S); }
+    const dw = 2 * r * S, dh = dw * se, rot = i * 0.9; q.save(); q.translate(ax, ay - z * ce * S); q.scale(1, se); q.rotate(rot); q.drawImage(tmp, -dw / 2, -dw / 2, dw, dw); q.restore(); }
+  return (t.spr.s3[key] = { cv, ax, ay, S });
+}
+// плоская крона: пока спрайт стопки не готов (на кадр строим не больше TREE_BUDGET новых, чтобы первый кадр не замирал)
+let TREE_BUDGET = 0, TREE_FRAME = 0;
+function drawTree3DFlat(c, t, p) {
+  const k = p.k, d = t.size * k * 1.1, Hh = t.size * (t.type === 0 ? 1.8 : t.kind === 2 ? 0.9 : 1.6), cr = tiltProj(t.X, t.s, Hh * 0.62); if (!cr) return;
+  if (t.kind !== 2) { c.strokeStyle = t.type === 1 ? '#d8d2c4' : '#4a3626'; c.lineWidth = Math.max(1, 0.22 * k); c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(cr.x, cr.y); c.stroke(); }
+  c.drawImage(t.spr.img, cr.x - d / 2, cr.y - d * 0.45, d, d * 0.9);
+}
 function drawTree3D(c, t, p) {
-  const conifer = t.type === 0 || t.type === 3, k = p.k, d = t.size * k * 1.1;
-  if (conifer && t.type === 0) {
-    const Hh = t.size * 2.4, top = tiltProj(t.X, t.s, Hh), mid = tiltProj(t.X, t.s, Hh * 0.45); if (!top) return;
-    c.fillStyle = t.si >= 2 ? '#2c4636' : '#1d3626'; c.beginPath(); c.moveTo(top.x, top.y); c.lineTo(p.x + d * 0.5, p.y - d * 0.1); c.lineTo(p.x - d * 0.5, p.y - d * 0.1); c.closePath(); c.fill();
-    c.drawImage(t.spr.img, mid.x - d * 0.5, mid.y - d * 0.42, d, d * 0.84);
-  } else {
-    const Hh = t.size * (t.kind === 2 ? 0.9 : 1.6), cr = tiltProj(t.X, t.s, Hh * 0.62); if (!cr) return;
-    if (t.kind !== 2) { c.strokeStyle = t.type === 1 ? '#d8d2c4' : '#4a3626'; c.lineWidth = Math.max(1, 0.22 * k); c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(cr.x, cr.y); c.stroke(); }
-    c.drawImage(t.spr.img, cr.x - d / 2, cr.y - d * 0.45, d, d * 0.9);
-  }
+  const dx = t.X - TCAM.camX, ds = t.s - TCAM.camS, e = Math.atan2(TCAM.h, Math.hypot(dx, ds));
+  let bin = 0; for (let i = 1; i < TREE_BINS.length; i++) if (Math.abs(TREE_BINS[i] - e) < Math.abs(TREE_BINS[bin] - e)) bin = i;
+  const key = (t.kind === 2 ? 'b' : 't') + bin; if (!(t.spr.s3 && t.spr.s3[key])) { if (TREE_FRAME !== TILT.last) { TREE_FRAME = TILT.last; TREE_BUDGET = 6; } if (TREE_BUDGET-- <= 0) return drawTree3DFlat(c, t, p); }
+  const sp = tree3DSprite(t, bin), k = p.k * t.size * 1.1 / sp.S;
+  c.drawImage(sp.cv, p.x - sp.ax * k, p.y - sp.ay * k, sp.cv.width * k, sp.cv.height * k);
 }
 function drawSign3D(c, X, s, kd, nm) {
   const kn = GAME.knock && GAME.knock[kd + s], b = tiltProj(X, s, 0), tp = kn ? tiltProj(X + kn.side * 2.1, s + 0.9, 0.12) : tiltProj(X, s, 3.4); if (!b || !tp) return; const k = tp.k, r = 1.1 * k;   // знаки крупнее реальных (щит 2,2 м), чтобы читались с высоты камеры
@@ -227,21 +199,8 @@ const CABIN = { sedan: [-0.3, 0.16, 0.84], hatch: [-0.44, 0.14, 0.86], suv: [-0.
 const lightsFace = (c, t, name, pts, k0) => { if (name !== 'rear' && name !== 'front') return; const [a, b, , d] = pts, lt = (fr) => ({ x: a.x + (b.x - a.x) * fr, y: a.y + (b.y - a.y) * fr }), hy = (d.y - a.y) * k0;
   c.fillStyle = name === 'rear' ? (t.braking || t.crashed ? '#ff2a1a' : '#8e1212') : '#fff4d6'; for (const fr of [0.08, 0.72]) { const q = lt(fr); c.fillRect(q.x, q.y + hy, (b.x - a.x) * 0.2, Math.max(2, -hy * 0.35 / k0 * 0.28)); } };
 function drawTraffic3D(c, X, s, yaw, t, blinkOn) {
-  const H = tHeight(t), body = t.kind === 'truck' ? t.col2 : t.kind === 'bus' ? '#d8d8d4' : t.col, cab = CABIN[t.kind];
-  if (cab && !t.police) {
-    const zS = 0.95, fx = Math.sin(yaw), fs = Math.cos(yaw), mid = (cab[0] + cab[1]) / 2 * t.len, clen = (cab[1] - cab[0]) * t.len;
-    drawBox3D(c, X, s, 0.3, yaw, t.len, t.wid, zS - 0.3, body, (cc) => drawTrafficCar(cc, t, 1, blinkOn, true), (name, pts) => lightsFace(c, t, name, pts, 0.45));
-    // кабина: грани — тёмное стекло, у передней и задней грани светлее блик, крыша цвета кузова
-    drawBox3D(c, X + fx * mid, s + fs * mid, zS, yaw, clen, t.wid * cab[2], H - zS, '#26303b', (cc) => { cc.fillStyle = shade(body, 1); cc.fillRect(-t.wid * cab[2] / 2 + 0.05, -clen / 2 + 0.12, t.wid * cab[2] - 0.1, clen - 0.24); },
-      (name, pts) => { if (name !== 'front' && name !== 'rear') return; const [a, b, cc2, d] = pts; c.fillStyle = 'rgba(150,180,205,.22)'; c.beginPath(); c.moveTo(a.x + (d.x - a.x) * 0.15, a.y + (d.y - a.y) * 0.15); c.lineTo(b.x + (cc2.x - b.x) * 0.15, b.y + (cc2.y - b.y) * 0.15); c.lineTo(b.x + (cc2.x - b.x) * 0.55, b.y + (cc2.y - b.y) * 0.55); c.lineTo(a.x + (d.x - a.x) * 0.55, a.y + (d.y - a.y) * 0.55); c.closePath(); c.fill(); });
-    return;
-  }
-  drawBox3D(c, X, s, 0.3, yaw, t.len, t.wid, H - 0.3, t.police ? '#e8e9e7' : body, (cc) => drawTrafficCar(cc, t, 1, blinkOn, true), (name, pts) => {
-    // лобовое стекло на передней грани у высоких машин и полиции, заднее у автобуса
-    if (name === 'front' || (name === 'rear' && t.kind === 'bus')) { const [a, b, cc2, d] = pts, f0 = t.police ? 0.55 : 0.5, f1 = t.police ? 0.95 : 0.9;
-      c.fillStyle = '#26303b'; c.beginPath(); c.moveTo(a.x + (d.x - a.x) * f0, a.y + (d.y - a.y) * f0); c.lineTo(b.x + (cc2.x - b.x) * f0, b.y + (cc2.y - b.y) * f0); c.lineTo(b.x + (cc2.x - b.x) * f1, b.y + (cc2.y - b.y) * f1); c.lineTo(a.x + (d.x - a.x) * f1, a.y + (d.y - a.y) * f1); c.closePath(); c.fill(); }
-    if ((name === 'left' || name === 'right') && (t.kind === 'bus' || t.kind === 'minibus')) { const [a, b, cc2, d] = pts; c.fillStyle = '#26303b'; for (let i = 0; i < 5; i++) { const f = 0.08 + i * 0.18, g = f + 0.14; c.beginPath(); c.moveTo(a.x + (b.x - a.x) * f + (d.x - a.x) * 0.55, a.y + (b.y - a.y) * f + (d.y - a.y) * 0.55); c.lineTo(a.x + (b.x - a.x) * g + (d.x - a.x) * 0.55, a.y + (b.y - a.y) * g + (d.y - a.y) * 0.55); c.lineTo(a.x + (b.x - a.x) * g + (d.x - a.x) * 0.85, a.y + (b.y - a.y) * g + (d.y - a.y) * 0.85); c.lineTo(a.x + (b.x - a.x) * f + (d.x - a.x) * 0.85, a.y + (b.y - a.y) * f + (d.y - a.y) * 0.85); c.closePath(); c.fill(); } }
-    lightsFace(c, t, name, pts, 0.28); });
+  if (t.kind === 'truck') return drawTruckModel(c, X, s, yaw, t.col, t.col2, { len: t.len, braking: t.braking || t.crashed });
+  drawCarModel(c, t.police ? 'police' : t.kind, X, s, 0, yaw, t.police ? '#eef0ee' : t.col, { dmg: t.dmg, braking: t.braking || t.crashed, police: t.police, flash: t.flash, lightsF: 2, lightsR: 2 });
 }
 // свет фар не проходит сквозь кузова: поверх вырезов в темноте снова закрашиваем силуэты машин
 function hullShadow(d, X, s, yaw, len, wid, hgt, a) {

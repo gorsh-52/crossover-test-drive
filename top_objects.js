@@ -134,7 +134,7 @@ function pushObjects3D(c, objs, sNear, sFar, vis) {
       if (o.t === 'lamp') { const top = tiltProj(X, o.s, 7), arm = tiltProj(X - Math.sign(o.d) * 1.4 * Math.cos(yaw), o.s, 7); if (!top || !arm) return;
         c.strokeStyle = '#555a60'; c.lineWidth = Math.max(1, 0.16 * p.k); c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(top.x, top.y); c.lineTo(arm.x, arm.y); c.stroke();
         c.fillStyle = night ? '#fff2c0' : '#d0d0d0'; c.beginPath(); c.arc(arm.x, arm.y, Math.max(2, 0.3 * arm.k), 0, 7); c.fill(); return; }
-      if (o.t === 'pcar') { drawBox3D(c, X, o.s, 0.3, yaw, 4.8, 1.85, 1.2, '#e8e9e7', (cc) => drawPoliceRoof(cc, 1, false)); return; }
+      if (o.t === 'pcar') { drawCarModel(c, 'police', X, o.s, 0, yaw, '#eef0ee', { police: true }); return; }
       const snow = seasonAt(o.s) >= 1.6, floors = o.floors || 1;
       drawBox3D(c, X, o.s, 0, yaw, o.w, o.l, o.h, o.wall || '#cfcfcf',
         (cc) => { if (!o.rh) { cc.fillStyle = snow ? '#eef2f4' : (o.t === 'stop' ? 'rgba(80,130,190,.85)' : shade(o.roof || '#6a6e72', 1)); cc.fillRect(-o.l / 2, -o.w / 2, o.l, o.w);

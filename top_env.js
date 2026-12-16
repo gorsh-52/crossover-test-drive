@@ -127,9 +127,10 @@ function shadowOf(img) {
   x.globalAlpha = 0.09; for (let dx = -3; dx <= 3; dx += 1.5) for (let dy = -3; dy <= 3; dy += 1.5) x.drawImage(m, dx, dy);
   return c;
 }
+// кроны рисуются при первом появлении, а не на старте
 function buildTrees() {
   const T = [];
-  for (let type = 0; type < 4; type++) { T[type] = []; for (let s = 0; s < 4; s++) { T[type][s] = []; for (let v = 0; v < 3; v++) { const img = crownCanvas(type, s, type * 100 + s * 10 + v); T[type][s].push({ img, sh: shadowOf(img) }); } } }
+  for (let type = 0; type < 4; type++) { T[type] = []; for (let s = 0; s < 4; s++) { T[type][s] = []; for (let v = 0; v < 3; v++) { const seed = type * 100 + s * 10 + v, o = { _i: null, _s: null, get img() { return this._i || (this._i = crownCanvas(type, s, seed)); }, get sh() { return this._s || (this._s = shadowOf(this.img)); } }; T[type][s].push(o); } } }
   return T;
 }
 function ensureEnv() { if (!TENV) TENV = { tex: buildTextures(), trees: buildTrees(), pat: new Map() }; }

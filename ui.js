@@ -112,6 +112,8 @@ async function boot(update, render) {
   cv = document.getElementById('cv'); ctx = cv.getContext('2d'); resize(); addEventListener('resize', () => { resize(); drawPreview(); }); if (window.visualViewport) visualViewport.addEventListener('resize', () => { resize(); drawPreview(); });
   bindButtons(); resetGame();
   await loadArt(); buildGarage();
+  // первый кадр строит текстуры земли: показываем это на экране загрузки, а не замороженным гаражом
+  if (typeof ensureEnv === 'function') { const h = document.querySelector('#loading h1'); if (h) h.textContent = 'Готовим трассу…'; await new Promise(r => setTimeout(r, 30)); ensureEnv(); render(ctx, W, H); }
   document.getElementById('loading').style.display = 'none';
   let last = performance.now();
   (function loop(now) {

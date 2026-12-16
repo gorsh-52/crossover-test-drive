@@ -104,7 +104,7 @@ function resetGame() {
 }
 function stepGame(dt, inp) {
   if (!GAME.running || GAME.done) return;
-  GAME.t += dt; if (GAME.msgT > 0) GAME.msgT -= dt;
+  GAME.t += dt; if (GAME.msgT > 0) GAME.msgT -= dt; if (typeof stepMeta === 'function') stepMeta(dt);
   stepEnv(dt, car.x);
   const sub = Math.min(30, Math.ceil(dt * 600));
   let land = 0;
@@ -118,7 +118,7 @@ function stepGame(dt, inp) {
   const s = surfaceAt(car.x), season = seasonAt(car.x), k = kmh();
   // брод: заглохли, если въехали быстрее 20 км/ч
   const depth = waterDepth(car.x);
-  if (depth > 0.2 && !GAME.inWater) { GAME.inWater = true; if (k > 20) { car.stall = 5; say('Заглохли в броде: 5 с на запуск', 2.6); AUDIO.splash(1); } else AUDIO.splash(0.4); }
+  if (depth > 0.2 && !GAME.inWater) { GAME.inWater = true; if (k > 20) { car.stall = 5; if (GAME.st) GAME.st.stall++; say('Заглохли в броде: 5 с на запуск', 2.6); AUDIO.splash(1); } else AUDIO.splash(0.4); }
   if (depth < 0.05) GAME.inWater = false;
   if (car.stall > 0 && car.stall - dt <= 0) say('Двигатель запущен', 1);
   // грязь на кузове копится в грязи, смывается в броде
@@ -168,6 +168,7 @@ function doShift(d) {
 }
 // повреждения, бензин, перекрут
 // повреждения по зонам: перед, зад, левый и правый бок, крыша, подвеска с днищем. Итог для схода — GAME.dmg
+let DIFFK = { dmg: 1, fuel: 1, traffic: 1, pol: 1 };   // множители сложности, задаёт meta.js
 const DMG_TOTAL_K = 0.7;
 const ZONES_DMG = ['front', 'rear', 'left', 'right', 'roof', 'under'];
 const ZONE_NAME = { front: 'перед', rear: 'зад', left: 'левый бок', right: 'правый бок', roof: 'крыша', under: 'подвеска' };
@@ -182,7 +183,7 @@ function applyZoneEffects() {
 function addDamage(x, why, zone = 'under', at) {
   if (x <= 0 || GAME.done) return;
   // общий износ копится на 30% медленнее, чем раньше; вмятины и смятие на кузове — как были
-  GAME.dmg = Math.min(1, GAME.dmg + x * DMG_TOTAL_K);
+  GAME.dmg = Math.min(1, GAME.dmg + x * DMG_TOTAL_K * DIFFK.dmg);
   GAME.zones[zone] = Math.min(1, GAME.zones[zone] + x * 2.2);
   if (zone === 'front' || zone === 'rear') GAME.zones.under = Math.min(1, GAME.zones.under + x * 0.4);
   applyZoneEffects();
@@ -249,7 +250,7 @@ function stepWear(dt, land) {
   } else GAME.overT = 0;
   // бензин: расход растёт с оборотами и нагрузкой
   if (!car.dead && car.stall <= 0) {
-    GAME.fuel -= (0.04 + 0.21 * car.rpm / 1000 * (0.2 + 0.8 * car.load)) * dt;
+    GAME.fuel -= (0.04 + 0.21 * car.rpm / 1000 * (0.2 + 0.8 * car.load)) * dt * DIFFK.fuel;
     if (GAME.fuel < 15 && !GAME.lowFuelSaid) { GAME.lowFuelSaid = true; say('Мало бензина: ищи канистру', 2); }
     if (GAME.fuel <= 0) { GAME.fuel = 0; car.dead = true; say('Кончился бензин', 2.5); }
   }
