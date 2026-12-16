@@ -109,11 +109,11 @@ function render3d(c, W, H) {
   LAT.camK = (LAT.camK ?? 0) + (clamp(vc / 50, 0, 1) - (LAT.camK ?? 0)) * 0.03;
   // камера смотрит на точку чуть впереди машины под 60°; машина у нижней трети экрана, с ростом скорости камера поднимается
   const th = TILT.deg * Math.PI / 180, K = LAT.camK; let Hc = H * 0.66; const f = Math.min(H * 0.9, W * 1.9);
-  const h = f * 1.9 / (1.155 * 0.058 * W) * (1 + 0.6 * K), lead = 4 + 10 * K;
+  const h = f * 1.9 / (1.155 * 0.058 * W) * (1 + 0.6 * K) * (TILT.hMul || 1), lead = 4 + 10 * K;
   const s0 = car.x, camS = s0 + lead - h / Math.tan(th), camX = LAT.X * 0.6 + cx(s0) * 0.4;
   TCAM = { W, H, f, h, camS, camX, Hc, cos: Math.cos(th), sin: Math.sin(th) };
   // машина всегда выше нижней панели (педали и прибор): сдвигаем точку взгляда, пока корма машины не встанет на нужную строку
-  { const yT = Math.min(H * 0.8, H - 17 * hudUnit()); for (let it = 0; it < 3; it++) { const p = tiltProj(LAT.X, s0 - 2.4, 0); if (!p) break; const dy = yT - p.y; if (dy > 0 && it === 0) break; Hc += dy; TCAM.Hc = Hc; } }
+  { const yT = TILT.carY ? H * TILT.carY : Math.min(H * 0.8, H - 17 * hudUnit()); for (let it = 0; it < 3; it++) { const p = tiltProj(LAT.X, s0 - 2.4, 0); if (!p) break; const dy = yT - p.y; if (dy > 0 && it === 0) break; Hc += dy; TCAM.Hc = Hc; } }
   // пределы буфера сверху: от нижней строки экрана до дальней видимой
   const aTop = th + Math.atan((0 - Hc) / f), aBot = th + Math.atan((H - Hc) / f);
   const sFar = Math.min(s0 + 150, camS + h / Math.tan(Math.max(aTop, 0.12))), sNear = camS + h / Math.tan(aBot) - 3;
@@ -299,6 +299,9 @@ function tiltNight(c, W, H, L) {
   c.save(); c.globalCompositeOperation = 'lighter';
   const glow = (X, s, z, r, col) => { const p = tiltProj(X, s, z); if (!p) return; const g = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * p.k); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(p.x - r * p.k, p.y - r * p.k, 2 * r * p.k, 2 * r * p.k); };
   const lights = (X, s, yaw, len, wid, nF, nR, braking) => { const fw = [Math.sin(yaw), Math.cos(yaw)], rt = [Math.cos(yaw), -Math.sin(yaw)];
+    // фару видно, только если её грань смотрит на камеру: сзади свои передние фары не светят сквозь капот
+    const faceOn = (k) => fw[0] * k * (TCAM.camX - (X + fw[0] * k * len / 2)) + fw[1] * k * (TCAM.camS - (s + fw[1] * k * len / 2)) > 0;
+    if (!faceOn(1)) nF = 0; if (!faceOn(-1)) nR = 0;
     [-1, 1].slice(0, nF).forEach(sd => glow(X + fw[0] * len / 2 + rt[0] * sd * wid * 0.34, s + fw[1] * len / 2 + rt[1] * sd * wid * 0.34, 0.75, 0.7, `rgba(255,248,225,${a})`));
     [-1, 1].slice(0, nR).forEach(sd => glow(X - fw[0] * len / 2 + rt[0] * sd * wid * 0.34, s - fw[1] * len / 2 + rt[1] * sd * wid * 0.34, 0.9, braking ? 0.8 : 0.4, `rgba(255,30,20,${a})`)); };
   lights(LAT.X, car.x, LAT.psi, 4.84, 1.9, GAME.lightsF, GAME.lightsR, INP.brake);

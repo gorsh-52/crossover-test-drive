@@ -107,9 +107,9 @@ function drawHUD(c, W, H, u) {
 }
 
 let cv, ctx, W, H, DPR;
-function resize() { DPR = Math.min(2, devicePixelRatio || 1); W = cv.width = Math.round(innerWidth * DPR); H = cv.height = Math.round(innerHeight * DPR); }
+function resize() { DPR = Math.min(2, devicePixelRatio || 1); const r = cv.getBoundingClientRect(), w = r.width || innerWidth, h = r.height || innerHeight; W = cv.width = Math.round(w * DPR); H = cv.height = Math.round(h * DPR); }
 async function boot(update, render) {
-  cv = document.getElementById('cv'); ctx = cv.getContext('2d'); resize(); addEventListener('resize', () => { resize(); drawPreview(); });
+  cv = document.getElementById('cv'); ctx = cv.getContext('2d'); resize(); addEventListener('resize', () => { resize(); drawPreview(); }); if (window.visualViewport) visualViewport.addEventListener('resize', () => { resize(); drawPreview(); });
   bindButtons(); resetGame();
   await loadArt(); buildGarage();
   document.getElementById('loading').style.display = 'none';

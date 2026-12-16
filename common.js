@@ -258,6 +258,10 @@ function toggleDrive() { if (!GAME.running || GAME.done) return; car.drive = car
 
 // ---------- ввод ----------
 const INP = { gas: false, brake: false, left: false, right: false };
+// iOS игнорирует запрет масштаба: щипок двумя пальцами (газ + руль) увеличивал страницу, и игра уезжала за край. Глушим жесты и прокрутку
+document.addEventListener('gesturestart', (e) => e.preventDefault()); document.addEventListener('gesturechange', (e) => e.preventDefault()); document.addEventListener('gestureend', (e) => e.preventDefault());
+document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 || !e.target.closest || !e.target.closest('.ov')) e.preventDefault(); }, { passive: false });
+document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
 const TAP = { up: () => doShift(1), down: () => doShift(-1), drive: toggleDrive, restart: () => { document.getElementById('finish').style.display = 'none'; startGame(); }, mute: () => { GAME.muted = !GAME.muted; AUDIO.setMute(GAME.muted); document.querySelector('[data-act=mute]').textContent = GAME.muted ? '🔇' : '🔊'; } };
 function bindButtons() {
   document.querySelectorAll('[data-act]').forEach(el => {

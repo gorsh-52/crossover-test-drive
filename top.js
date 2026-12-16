@@ -609,7 +609,7 @@ function topNight(c, W, H, x, y, ppm, L) {
     d.fillStyle = `rgba(3,6,18,${a * 0.9})`; for (const b of bodies) { d.beginPath(); b.c.forEach((p, i) => i ? d.lineTo(p[0] / 2, p[1] / 2) : d.moveTo(p[0] / 2, p[1] / 2)); d.closePath(); d.fill(); } }
   c.drawImage(tDark, 0, 0, W, H);
   c.save(); c.translate(x, y); c.rotate(LAT.psi); c.globalCompositeOperation = 'lighter';
-  for (const sx of [-0.62, 0.62].slice(0, GAME.lightsF)) { const gl = c.createRadialGradient(sx * ppm, -2.35 * ppm, 0, sx * ppm, -2.35 * ppm, 0.6 * ppm); gl.addColorStop(0, `rgba(255,250,230,${a})`); gl.addColorStop(1, 'rgba(255,250,230,0)'); c.fillStyle = gl; c.fillRect((sx - 0.6) * ppm, -2.95 * ppm, 1.2 * ppm, 1.2 * ppm); }
+  for (const sx of [-0.62, 0.62].slice(0, GAME.lightsF)) { const gl = c.createRadialGradient(sx * ppm, -2.75 * ppm, 0, sx * ppm, -2.75 * ppm, 0.6 * ppm); gl.addColorStop(0, `rgba(255,250,230,${a})`); gl.addColorStop(1, 'rgba(255,250,230,0)'); c.fillStyle = gl; c.fillRect((sx - 0.6) * ppm, -3.35 * ppm, 1.2 * ppm, 1.2 * ppm); }
   for (const sx of [-0.62, 0.62].slice(0, GAME.lightsR)) { const gl = c.createRadialGradient(sx * ppm, 2.42 * ppm, 0, sx * ppm, 2.42 * ppm, (INP.brake ? 0.9 : 0.45) * ppm); gl.addColorStop(0, `rgba(255,30,20,${a})`); gl.addColorStop(1, 'rgba(255,30,20,0)'); c.fillStyle = gl; c.fillRect((sx - 1) * ppm, 1.42 * ppm, 2 * ppm, 2 * ppm); }
   c.restore();
   c.save(); c.globalCompositeOperation = 'lighter';
