@@ -20,7 +20,7 @@ function trackPar() {
   }
   TRACK.par = { seed: TRACK.seed, t }; return t;
 }
-const medalT = () => { const p = trackPar(); return { gold: Math.ceil(p * 1.12 / 5) * 5, silver: Math.ceil(p * 1.4 / 5) * 5 }; };
+const medalT = () => { const p = trackPar(); return { gold: Math.ceil(p / 5) * 5, silver: Math.ceil(p * 1.2 / 5) * 5 }; };
 const medalOf = (total) => { const m = medalT(); return total <= m.gold ? 'gold' : total <= m.silver ? 'silver' : 'bronze'; };
 const MEDAL = { gold: ['🥇', 'Золото'], silver: ['🥈', 'Серебро'], bronze: ['🥉', 'Бронза'] };
 // трасса дня: одно зерно на всех на календарный день
@@ -33,7 +33,9 @@ function ghostAt(t) { const g = GHOST.best; if (!g || !g.p) return null; const n
   const x = g.p[i * 2] + (g.p[i * 2 + 2] - g.p[i * 2]) * a, X = g.p[i * 2 + 1] + (g.p[i * 2 + 3] - g.p[i * 2 + 1]) * a; return { x, X, yaw: Math.atan2(g.p[i * 2 + 3] - g.p[i * 2 + 1], Math.max(0.1, g.p[i * 2 + 2] - g.p[i * 2])) }; }
 function ghostDraw(objs, c) {
   const g = GAME.running ? ghostAt(GAME.t) : null; if (!g || Math.abs(g.x - car.x) < 3 && Math.abs(g.X - LAT.X) < 1.5) return; const p = tiltProj(g.X, g.x, 0); if (!p) return;
-  objs.push({ z: p.zc, f: () => { c.save(); c.globalAlpha = 0.33; drawCarModel(c, 'crossover', g.X, g.x, 0, g.yaw, '#8fd0ff', { lightsF: 0, lightsR: 0 }); c.restore(); } });
+  objs.push({ z: p.zc, f: () => { const sv = { zones: GAME.zones, dirt: GAME.dirt, lightsF: GAME.lightsF, lightsR: GAME.lightsR, snowRoof: GAME.snowRoof, color: GAME.color };
+    Object.assign(GAME, { zones: { front: 0, rear: 0, left: 0, right: 0, roof: 0, under: 0 }, dirt: 0, lightsF: 0, lightsR: 0, snowRoof: 0, color: '#8fd0ff' });
+    c.save(); c.globalAlpha = 0.35; try { drawMyCar3D(c, g); } finally { c.restore(); Object.assign(GAME, sv); } } });
 }
 // статистика заезда и достижения
 const ACH = { clean: 'Чистый заезд: без штрафов', nodmg: 'Без царапины', escape: 'Ушёл от погони', gold: 'Золото', hard: 'Финиш на сложной', daily: 'Трасса дня пройдена', ford: 'Брод без глушения' };
@@ -99,7 +101,7 @@ function drawFeedback(c, W, H) {
   const _r3 = render3d;
   render3d = function (c, W, H) { const s = GAME.shake || 0; if (s > 0.02) { const a = s * Math.min(W, H) * 0.025; c.save(); c.translate((fxRnd() - 0.5) * a, (fxRnd() - 0.5) * a); _r3(c, W, H); c.restore(); } else _r3(c, W, H); drawFeedback(c, W, H); };
   const _start = startGame;
-  startGame = function () { _start(); GAME.st = { vmax: 0, hits: 0, esc: 0, stall: 0 }; GAME.shake = 0; GAME.hurt = 0; ghostLoad(); updateMetaUI(); GAME.runs = (parseInt(store('p3_runs')) || 0) + 1; store('p3_runs', GAME.runs); };
+  startGame = function () { _start(); GAME.st = { vmax: 0, hits: 0, esc: 0, stall: 0 }; GAME.shake = 0; GAME.hurt = 0; SMOKE3.length = 0; ghostLoad(); updateMetaUI(); GAME.runs = (parseInt(store('p3_runs')) || 0) + 1; store('p3_runs', GAME.runs); };
   const _ad = addDamage;
   addDamage = function (x, why, zone, at) { if (x > 0 && !GAME.done) { GAME.shake = Math.min(1, (GAME.shake || 0) + x * 5); if (x >= 0.02) { GAME.hurt = Math.min(1, (GAME.hurt || 0) + x * 4); GAME.st && GAME.st.hits++; } } return _ad(x, why, zone, at); };
   finishGame = finishMeta;

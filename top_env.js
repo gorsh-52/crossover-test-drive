@@ -224,8 +224,8 @@ function drawGround(c, W, H, ppm, s0, carSY, camX, L) {
 }
 // ---------- лес в глубину: сетка 4 м, плотность по шуму, кусты на кромке, одиночные деревья в полях ----------
 const CELL = 4.2;
-function collectTrees(W, H, ppm, s0, carSY, camX) {
-  const out = [], sTop = s0 + carSY / ppm + 6, sBot = s0 - (H - carSY) / ppm - 6, xL = camX - W / 2 / ppm - 6, xR = camX + W / 2 / ppm + 6;
+function collectTrees(W, H, ppm, s0, carSY, camX, padBot = 6) {
+  const out = [], sTop = s0 + carSY / ppm + 6, sBot = s0 - (H - carSY) / ppm - padBot, xL = camX - W / 2 / ppm - 6, xR = camX + W / 2 / ppm + 6;
   for (let j = Math.floor(sBot / CELL); j <= Math.ceil(sTop / CELL); j++) for (let i = Math.floor(xL / CELL); i <= Math.ceil(xR / CELL); i++) {
     const h0 = hash(i * 12.9898 + j * 78.233), s = (j + hash(h0 * 7.1)) * CELL, X = (i + hash(h0 * 3.7)) * CELL;
     if (nearFord(s, 4)) continue;
@@ -245,9 +245,10 @@ function collectTrees(W, H, ppm, s0, carSY, camX) {
   out.sort((a, b) => a.size - b.size);
   return out;
 }
-function drawTreeShadows(c, list, W, ppm, s0, carSY, camX) {
-  const sun = 0.32;
+function drawTreeShadows(c, list, W, ppm, s0, carSY, camX, alpha = 1, sun = 0.32) {
+  c.globalAlpha = alpha;
   for (const t of list) { const px = W / 2 + (t.X - camX) * ppm, py = carSY - (t.s - s0) * ppm, d = t.size * ppm * 1.1; c.drawImage(t.spr.sh, px - d / 2 + t.size * sun * ppm, py - d / 2 + t.size * sun * ppm, d, d); }
+  c.globalAlpha = 1;
 }
 function drawTreeCrowns(c, list, W, ppm, s0, carSY, camX) {
   for (const t of list) {

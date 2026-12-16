@@ -243,8 +243,8 @@ function stepWear(dt, land) {
   // сломанная подвеска: днище волочится, быстрее 60 км/ч не едет
   if (GAME.zones.under >= 0.97 && !GAME.suspBroken) { GAME.suspBroken = true; say('Подвеска сломана: быстрее 60 км/ч не поедет', 2.4); }
   if (GAME.suspBroken && car.vx > 16.7) car.vx -= (car.vx - 16.7) * Math.min(1, dt * 2);
-  // перекрут: 5 с подряд в красной зоне
-  if (!car.dead && car.rpm >= 6500) {
+  // перекрут: 5 с подряд в красной зоне; только с ручной коробкой — автомат сам держит обороты, а в виде сверху отсчёта на панели нет
+  if (MANUAL && !car.dead && car.rpm >= 6500) {
     GAME.overT += dt;
     if (GAME.overT >= 5) { car.dead = true; AUDIO.boom(); lose('Двигатель вышел из строя: 5 с на перекруте'); return; }
   } else GAME.overT = 0;
