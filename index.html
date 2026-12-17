@@ -52,7 +52,7 @@ html,body{position:fixed;inset:0;overscroll-behavior:none}
 <div class="btn chip" data-act="drive" style="right:calc(var(--u)*0.9 + env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + var(--u)*8.6)">4×4</div>
 <div class="btn chip" data-act="mute" style="right:calc(var(--u)*0.9 + env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + var(--u)*12.4)">🔊</div>
 <div class="btn chip" data-act="restart" style="right:calc(var(--u)*0.9 + env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + var(--u)*16.2)">↻</div>
-<div class="btn chip" data-act="cam" style="right:calc(var(--u)*0.9 + env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + var(--u)*20.0)">60°</div>
+<div class="btn chip" data-act="cam" style="right:calc(var(--u)*0.9 + env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + var(--u)*20.0)">▲2</div>
 <div class="btn chip" data-act="garage" style="right:calc(var(--u)*0.9 + env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + var(--u)*23.8)">🏠</div>
 <div class="btn chip" data-act="cruise" style="right:calc(var(--u)*0.9 + env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + var(--u)*27.6)">КК</div>
 <div class="ov" id="loading" style="z-index:15"><h1>Загрузка…</h1></div>
@@ -66,7 +66,7 @@ html,body{position:fixed;inset:0;overscroll-behavior:none}
   <div style="display:flex;gap:1.2vh;flex-wrap:wrap;justify-content:center"><button class="small" id="trkMode"></button><button class="small" id="trkNew">Другая трасса</button></div>
   <div style="display:flex;gap:1.2vh;flex-wrap:wrap;justify-content:center"><button class="small" id="trkDaily">Трасса дня</button><button class="small" id="trkDiff">Сложность</button></div>
   <p class="hint" id="trkBest"></p>
-  <p class="hint">Трасса 3 км от осени к зиме собирается заново: асфальт, грязь, броды, деревни, город, пост ДПС, камеры и полиция. Бензин тратится быстрее на высоких оборотах, канистры на трассе. Разбитая машина, пустой бак или 5 с перекрута — сход.<br>Коробка автомат. Кнопка 60°/90° меняет угол камеры. Клавиатура: ↑ газ, ↓ тормоз, ←/→ руль, пробел ручник, F полный привод, K круиз, M звук, R заново, C угол камеры.</p>
+  <p class="hint">Трасса 3 км от осени к зиме собирается заново: асфальт, грязь, броды, деревни, город, пост ДПС, камеры и полиция. Бензин тратится быстрее на высоких оборотах, канистры на трассе. Разбитая машина, пустой бак или 5 с перекрута — сход.<br>Коробка автомат. Кнопка ▲ переключает три высоты камеры. Клавиатура: ↑ газ, ↓ тормоз, ←/→ руль, пробел ручник, F полный привод, K круиз, M звук, R заново, C высота камеры.</p>
   <button class="small" onclick="goFull()">Во весь экран</button>
 </div>
 <div class="ov" id="finish" style="display:none">
@@ -265,8 +265,13 @@ const fordDipAt = (x) => FORDS.find(f => x > f.from - FORD_BANK && x < f.to + FO
 const fordAt = (x) => FORDS.find(f => x > f.from && x < f.to);
 const nearFord = (x, m) => FORDS.some(f => x > f.from - m && x < f.to + m);
 let ZONES = [{ from: 300, to: 440, limit: 60, cam: 380 }, { from: 1600, to: 1720, limit: 60, cam: 1660 }, { from: 2600, to: 2720, limit: 60, cam: 2660 }];
-const SEASONS = [[0, 0], [650, 0], [1100, 1], [1450, 1], [1950, 2], [2100, 2], [2600, 3], [9999, 3]];   // переходы по 400–500 м, без резкой смены
-const SEASON_NAME = ['осень', 'поздняя осень', 'первый снег', 'зима'];
+// сезоны: на трассе четыре этапа подряд по годовому кругу, первый этап случайный. Вид этапа (LOOK) задаёт траву и кроны,
+// холод (LOOK_COLD) — снег, гололёд и погоду: весна по холоду как поздняя осень, слякоть без снега
+const SEASONS = [[0, 0], [650, 0], [1100, 1], [1450, 1], [1950, 2], [2100, 2], [2600, 3], [9999, 3]];   // [метр, номер этапа]: переходы по 400–500 м, без резкой смены
+const LOOK_NAME = ['осень', 'поздняя осень', 'первый снег', 'зима', 'лето', 'весна'], LOOK_COLD = [0, 1, 2, 3, 0, 1];
+const YEAR = [4, 0, 1, 2, 3, 5];                                   // годовой круг: лето, осень, поздняя осень, первый снег, зима, весна
+let STG = [0, 1, 2, 3];                                            // виды четырёх этапов текущей трассы
+function setSeasons(start) { STG = [0, 1, 2, 3].map(k => YEAR[(start + k) % YEAR.length]); }
 const COLORS = [['Белый', '#eeeeea'], ['Белый металлик', '#e3e6e6'], ['Серебристый', '#b4b8bc'], ['Серый металлик', '#6b6e6c'],
   ['Графитовый перламутр', '#4a4d51'], ['Чёрный металлик', '#151618'], ['Тёмно-синий', '#1e3550'], ['Ярко-синий', '#2b5ea6'],
   ['Тёмно-красный', '#6d1a23'], ['Тёмно-зелёный', '#3a4a3c'], ['Золотистый', '#a88d5e'], ['Коричневый', '#5a4636']];
@@ -275,7 +280,12 @@ const DAY_SECONDS = 180;          // сутки за 3 минуты: в прот
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const mix = (a, b, t) => a + (b - a) * t;
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
-function seasonAt(x) { for (let i = 1; i < SEASONS.length; i++) if (x <= SEASONS[i][0]) { const [x0, s0] = SEASONS[i - 1], [x1, s1] = SEASONS[i]; return s0 + (s1 - s0) * (x - x0) / (x1 - x0); } return 3; }
+function stagePos(x) { for (let i = 1; i < SEASONS.length; i++) if (x <= SEASONS[i][0]) { const [x0, s0] = SEASONS[i - 1], [x1, s1] = SEASONS[i]; return s0 + (s1 - s0) * (x - x0) / (x1 - x0); } return 3; }
+// холод в точке трассы: 0 тепло, 1 слякоть, от 1.6 снег, 3 зима
+function seasonAt(x) { const p = stagePos(x), i = Math.min(2, Math.floor(p)), f = p - i; return LOOK_COLD[STG[i]] * (1 - f) + LOOK_COLD[STG[i + 1]] * f; }
+// вид в точке трассы: два соседних вида и доля второго
+function lookAt(x) { const p = stagePos(x), i = Math.min(2, Math.floor(p)); return [STG[i], STG[i + 1], clamp(p - i, 0, 1)]; }
+const seasonName = (x) => LOOK_NAME[STG[Math.min(3, Math.round(stagePos(x)))]];
 
 // рельеф: холмы, гребень для прыжка, ложбина брода
 // параметры трассы: по умолчанию прежняя трасса, генератор (track_gen.js) их заменяет
@@ -808,7 +818,7 @@ function drawHUD(c, W, H, u) {
   // скорость, сутки, погода
   c.textAlign = 'right'; c.fillStyle = '#fff'; c.font = '800 ' + 2.1 * u + 'px system-ui'; c.fillText(Math.round(kmh()), W - 5.6 * u, 1.6 * u);
   c.font = 1.0 * u + 'px system-ui'; c.fillText('км/ч', W - 1.2 * u, 1.8 * u);
-  c.fillText(clock() + ' · ' + W_NAME[ENV.weather] + ' · ' + SEASON_NAME[Math.min(3, Math.round(seasonAt(car.x)))], W - 1.2 * u, 3.4 * u);
+  c.fillText(clock() + ' · ' + W_NAME[ENV.weather] + ' · ' + seasonName(car.x), W - 1.2 * u, 3.4 * u);
   hudBars(c, 1.2 * u, 4.4 * u + 0.8 * u, 13 * u, u); hudAlerts(c, W - 6 * u, 6.2 * u, u);
   if (GAME.overT > 0) { c.fillStyle = '#ff4d4d'; c.textAlign = 'center'; c.font = '800 ' + 1.5 * u + 'px system-ui'; c.fillText('ПЕРЕКРУТ ' + (5 - GAME.overT).toFixed(1) + ' с', W / 2, 5.6 * u); }
   if (car.stall > 0) { c.fillStyle = '#ff6b6b'; c.textAlign = 'left'; c.font = '700 ' + 1.1 * u + 'px system-ui'; c.fillText('ЗАГЛОХ ' + car.stall.toFixed(1), W / 2 + 8 * u, 2.2 * u); }
@@ -953,6 +963,7 @@ const TOWNS = ['Озёрск', 'Красногорье', 'Светлоград',
 function rngOf(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function generateTrack(seed) {
   const r = rngOf(seed), R = (a, b) => a + r() * (b - a), pick = (arr) => arr[Math.floor(r() * arr.length)];
+  setSeasons(Math.floor(rngOf(seed * 31 + 7)() * 6));            // первый сезон случайный, свой генератор: остальная трасса от зерна не меняется
   const layout = [], fords = [], zones = [], jumps = [], settl = [];
   let s = 0, last = '';
   const add = (len, surf) => { len = Math.round(len); if (layout.length && layout[layout.length - 1][2] === surf) layout[layout.length - 1][1] += len; else layout.push([s, s + len, surf]); s += len; };
@@ -979,8 +990,8 @@ function generateTrack(seed) {
     else if (type === 'police') { const len = 170; settl.push({ type, from: s, to: s + len, name: 'Пост ДПС', flat: 0.4, road: 'asphalt' }); zones.push({ from: s + 15, to: s + len - 15, limit: 50, cam: Math.round(s + len * 0.55) }); add(len, 'asphalt'); }
   }
   add(TRACK_LEN + 300 - s, 'asphalt');
-  // гололёд на зимней части: одно пятно на асфальте вне посёлков
-  for (let tries = 0; tries < 20; tries++) { const a = Math.round(R(2300, TRACK_LEN - 120)), seg = layout.find(q => a >= q[0] && a + 50 < q[1] && q[2] === 'asphalt');
+  // гололёд там, где на трассе снег: одно пятно на асфальте вне посёлков
+  for (let tries = 0; tries < 20; tries++) { const a = Math.round(R(300, TRACK_LEN - 120)); if (seasonAt(a) < 2.2 || seasonAt(a + 50) < 2.2) continue; const seg = layout.find(q => a >= q[0] && a + 50 < q[1] && q[2] === 'asphalt');
     if (!seg || settl.some(st => a + 50 > st.from - 30 && a < st.to + 30)) continue;
     const i = layout.indexOf(seg); layout.splice(i, 1, [seg[0], a, 'asphalt'], [a, a + 50, 'ice'], [a + 50, seg[1], 'asphalt']); break; }
   // канистры примерно каждые 600 м, не в броде и не на трамплине
@@ -1049,7 +1060,11 @@ function buildTextures() {
     tile(S, '#6c7634', (x, w) => { blobs(x, w, S, 70, ['rgb(96,108,42)', 'rgb(128,134,62)', 'rgb(88,96,38)', 'rgb(140,128,64)'], 30, 110, 0.5); strokes(x, S, 9000, ['#4f5a22', '#8b9446', '#a5a058', '#5e6a2a'], 2, 6, 1.2, 0.55); dots(x, S, 1400, LEAF, 1.4, 3, 0.9, true); }),
     tile(S, '#6d6340', (x, w) => { blobs(x, w, S, 70, ['rgb(118,104,64)', 'rgb(92,86,50)', 'rgb(130,112,70)', 'rgb(84,90,48)'], 30, 110, 0.5); strokes(x, S, 9000, ['#8c7a4c', '#5a5232', '#a48f5a', '#6b6a3c'], 2, 7, 1.2, 0.55); dots(x, S, 2200, ['#9a6a2e', '#7a4e22', '#b8842e', '#8a5a26'], 1.4, 3, 0.9, true); }),
     tile(S, '#d4dce1', (x, w) => { blobs(x, w, S, 60, ['rgb(150,140,110)', 'rgb(120,112,84)', 'rgb(180,170,140)'], 10, 45, 0.45); blobs(x, w, S, 50, ['rgb(236,242,246)', 'rgb(200,212,222)'], 40, 120, 0.6); strokes(x, S, 1800, ['#7a6c4a', '#8f8058'], 2, 5, 1, 0.5); }),
-    tile(S, '#edf2f5', (x, w) => { blobs(x, w, S, 70, ['rgb(214,224,234)', 'rgb(255,255,255)', 'rgb(200,214,228)'], 40, 140, 0.6); dots(x, S, 900, ['#ffffff', '#cfdbe6'], 0.6, 1.4, 0.8); })
+    tile(S, '#edf2f5', (x, w) => { blobs(x, w, S, 70, ['rgb(214,224,234)', 'rgb(255,255,255)', 'rgb(200,214,228)'], 40, 140, 0.6); dots(x, S, 900, ['#ffffff', '#cfdbe6'], 0.6, 1.4, 0.8); }),
+    // лето: сочная трава, редкие полевые цветы
+    tile(S, '#4f8a34', (x, w) => { blobs(x, w, S, 70, ['rgb(72,130,48)', 'rgb(98,152,58)', 'rgb(60,112,40)', 'rgb(110,160,70)'], 30, 110, 0.5); strokes(x, S, 9000, ['#3c6e26', '#6fa848', '#88b85a', '#4a7e2e'], 2, 6, 1.2, 0.55); dots(x, S, 600, ['#f2e14c', '#ffffff', '#c99ee0'], 1.2, 2.4, 0.9, true); }),
+    // весна: молодая трава, проталины и лужи, одуванчики
+    tile(S, '#6e8a3e', (x, w) => { blobs(x, w, S, 70, ['rgb(118,150,62)', 'rgb(140,168,74)', 'rgb(98,124,52)'], 30, 110, 0.5); blobs(x, w, S, 26, ['rgb(104,84,56)', 'rgb(88,72,48)'], 20, 70, 0.55); blobs(x, w, S, 10, ['rgb(70,90,100)'], 14, 40, 0.6); strokes(x, S, 7000, ['#9cc25a', '#5e7e32', '#b4d070'], 2, 5, 1.1, 0.55); dots(x, S, 500, ['#ffd83a', '#f6e27a'], 1.1, 2.2, 0.95, true); })
   ];
   T.field = [
     tile(S, '#6e5434', (x, w) => { for (let i = 0; i < S; i += 12) { x.fillStyle = i % 24 ? 'rgba(60,40,20,.35)' : 'rgba(150,120,80,.22)'; x.fillRect(i, 0, 6, S); } blobs(x, w, S, 40, ['rgb(90,70,40)', 'rgb(130,104,66)'], 30, 90, 0.4); strokes(x, S, 2500, ['#c9b070', '#a89058'], 3, 7, 1.2, 0.45, Math.PI / 2); }),
@@ -1095,7 +1110,7 @@ function crownCanvas(type, season, seed) {
         x.fillStyle = g; x.beginPath();
         for (let i = 0; i <= pts * 2; i++) { const a = rot + i / (pts * 2) * 6.283, q = i % 2 ? 0.62 + r() * 0.1 : 1 - r() * 0.08; x.lineTo(cx0 + Math.cos(a) * rr * q, cy0 + Math.sin(a) * rr * q); }
         x.fill();
-        if (season >= 2) {                              // снег на верхних лапах
+        if (season === 2 || season === 3) {             // снег на верхних лапах
           const k = season === 2 ? 0.45 : 0.85; x.fillStyle = `rgba(248,251,253,${k})`;
           for (let i = 0; i < pts; i++) { const a = rot + i / pts * 6.283; if (Math.cos(a + 0.8) < -0.2 && season === 2) continue; x.beginPath(); x.ellipse(cx0 + Math.cos(a) * rr * 0.7, cy0 + Math.sin(a) * rr * 0.7, rr * 0.16, rr * 0.08, a, 0, 7); x.fill(); }
         }
@@ -1103,7 +1118,7 @@ function crownCanvas(type, season, seed) {
     } else {
       for (let i = 0; i < 11; i++) { const a = r() * 6.28, d = R * 0.5 * Math.sqrt(r()), rr = R * (0.32 + r() * 0.16); lit(cx0 + Math.cos(a) * d, cy0 + Math.sin(a) * d, rr, '#4f7a3e', '#1b3a20'); }
       x.strokeStyle = 'rgba(120,160,90,.35)'; x.lineWidth = 1; for (let i = 0; i < 160; i++) { const a = r() * 6.28, d = R * 0.85 * Math.sqrt(r()), px = cx0 + Math.cos(a) * d, py = cy0 + Math.sin(a) * d, t = r() * 6.28; x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(t) * 4, py + Math.sin(t) * 4); x.stroke(); }
-      if (season >= 2) { x.fillStyle = `rgba(248,251,253,${season === 2 ? 0.5 : 0.85})`; for (let i = 0; i < 9; i++) { const a = r() * 6.28, d = R * 0.45 * Math.sqrt(r()); x.beginPath(); x.arc(cx0 + Math.cos(a) * d - 4, cy0 + Math.sin(a) * d - 4, R * (0.14 + r() * 0.1), 0, 7); x.fill(); } }
+      if (season === 2 || season === 3) { x.fillStyle = `rgba(248,251,253,${season === 2 ? 0.5 : 0.85})`; for (let i = 0; i < 9; i++) { const a = r() * 6.28, d = R * 0.45 * Math.sqrt(r()); x.beginPath(); x.arc(cx0 + Math.cos(a) * d - 4, cy0 + Math.sin(a) * d - 4, R * (0.14 + r() * 0.1), 0, 7); x.fill(); } }
     }
     return c;
   }
@@ -1111,15 +1126,17 @@ function crownCanvas(type, season, seed) {
   const PAL = birch ? [['#f6d665', '#b8861c'], ['#efc848', '#a8741a'], ['#ffe27a', '#c49526']] : [['#f08a3c', '#8e2c18'], ['#e0602e', '#7a2414'], ['#f4a548', '#9c4a1c'], ['#d4422a', '#6e1a12']];
   const LATE = [['#b88a46', '#5e3e1c'], ['#a2743a', '#4e3218']];
   const twig = birch ? '#8c867a' : '#4a3626';
-  if (season === 0 || season === 1) {
-    if (season === 1) branches(twig, false);
-    const n = season === 0 ? 34 : 13;
+  const GREEN = birch ? [['#a6cf62', '#4e7c26'], ['#92c056', '#426e20']] : [['#6fa443', '#2c5a1e'], ['#5d9438', '#244e18'], ['#82b450', '#36622a']];
+  const YOUNG = [['#c8e67e', '#7aa83c'], ['#b6dc6a', '#6a9a32']], BLOSSOM = [['#fff4f6', '#e0b8c4'], ['#ffffff', '#d8d0d6']];
+  if (season === 0 || season === 1 || season === 4 || season === 5) {
+    if (season === 1 || season === 5) branches(twig, false);
+    const n = { 0: 34, 1: 13, 4: 38, 5: 22 }[season], blossom = season === 5 && type === 2 && seed % 3 === 0;   // весной часть лиственных цветёт
     for (let i = 0; i < n; i++) {
-      const a = r() * 6.28, d = R * 0.62 * Math.sqrt(r()), rr = R * (season === 0 ? 0.24 + r() * 0.16 : 0.16 + r() * 0.12);
-      const p = season === 0 ? PAL[Math.floor(r() * PAL.length)] : LATE[Math.floor(r() * LATE.length)];
+      const a = r() * 6.28, d = R * 0.62 * Math.sqrt(r()), rr = R * (season === 0 || season === 4 ? 0.24 + r() * 0.16 : 0.14 + r() * 0.12);
+      const P2 = { 0: PAL, 1: LATE, 4: GREEN, 5: blossom ? BLOSSOM : YOUNG }[season], p = P2[Math.floor(r() * P2.length)];
       lit(cx0 + Math.cos(a) * d, cy0 + Math.sin(a) * d, rr, p[0], p[1]);
     }
-    if (season === 0) { const g = x.createRadialGradient(cx0 - R * 0.4, cy0 - R * 0.4, 0, cx0, cy0, R * 1.1); g.addColorStop(0, 'rgba(255,255,220,.18)'); g.addColorStop(0.6, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.18)'); x.fillStyle = g; x.globalCompositeOperation = 'source-atop'; x.fillRect(0, 0, N, N); x.globalCompositeOperation = 'source-over'; }
+    if (season === 0 || season === 4) { const g = x.createRadialGradient(cx0 - R * 0.4, cy0 - R * 0.4, 0, cx0, cy0, R * 1.1); g.addColorStop(0, 'rgba(255,255,220,.18)'); g.addColorStop(0.6, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.18)'); x.fillStyle = g; x.globalCompositeOperation = 'source-atop'; x.fillRect(0, 0, N, N); x.globalCompositeOperation = 'source-over'; }
   } else branches(twig, season === 3 || r() < 0.5);
   return c;
 }
@@ -1132,7 +1149,7 @@ function shadowOf(img) {
 // кроны рисуются при первом появлении, а не на старте
 function buildTrees() {
   const T = [];
-  for (let type = 0; type < 4; type++) { T[type] = []; for (let s = 0; s < 4; s++) { T[type][s] = []; for (let v = 0; v < 3; v++) { const seed = type * 100 + s * 10 + v, o = { _i: null, _s: null, get img() { return this._i || (this._i = crownCanvas(type, s, seed)); }, get sh() { return this._s || (this._s = shadowOf(this.img)); } }; T[type][s].push(o); } } }
+  for (let type = 0; type < 4; type++) { T[type] = []; for (let s = 0; s < 6; s++) { T[type][s] = []; for (let v = 0; v < 3; v++) { const seed = type * 100 + s * 10 + v, o = { _i: null, _s: null, get img() { return this._i || (this._i = crownCanvas(type, s, seed)); }, get sh() { return this._s || (this._s = shadowOf(this.img)); } }; T[type][s].push(o); } } }
   return T;
 }
 function ensureEnv() { if (!TENV) TENV = { tex: buildTextures(), trees: buildTrees(), pat: new Map() }; }
@@ -1149,9 +1166,9 @@ function drawGround(c, W, H, ppm, s0, carSY, camX, L) {
   const SP = { asphalt: pAsph, wet: pAsph, gravel: pGrav, mud: P(T.mud), deep: P(T.deep), packed: P(T.packed), deepsnow: P(T.deepsnow), ice: P(T.ice), water: P(T.water) };
   const BAND = 24;
   for (let y0 = 0; y0 < H; y0 += BAND) {
-    const se = seasonAt(s0 + (carSY - y0 - BAND / 2) / ppm), si = Math.min(2, Math.floor(se)), fr = clamp(se - si, 0, 1);
-    c.fillStyle = pGr[si]; c.fillRect(0, y0, W, BAND);
-    if (fr > 0.02) { c.globalAlpha = fr; c.fillStyle = pGr[si + 1]; c.fillRect(0, y0, W, BAND); c.globalAlpha = 1; }
+    const [la, lb, fr] = lookAt(s0 + (carSY - y0 - BAND / 2) / ppm);
+    c.fillStyle = pGr[la]; c.fillRect(0, y0, W, BAND);
+    if (fr > 0.02) { c.globalAlpha = fr; c.fillStyle = pGr[lb]; c.fillRect(0, y0, W, BAND); c.globalAlpha = 1; }
   }
   // выборка по строкам, дальше всё рисуем контурами: одна заливка на участок вместо тысячи прямоугольников
   const R = [];
@@ -1241,7 +1258,7 @@ function collectTrees(W, H, ppm, s0, carSY, camX, padBot = 6) {
     const se = seasonAt(s), conifer = 0.3 + 0.25 * clamp((se - 1.2) / 0.8, 0, 1) + 0.25 * (noise2(X / 60 + 5, s / 60) - 0.5);
     const hT = hash(h0 * 9.3), type = kind === 2 ? (hT < 0.5 ? 1 : 2) : hT < conifer * 0.65 ? 0 : hT < conifer ? 3 : hT < conifer + (1 - conifer) * 0.55 ? 1 : 2;
     size = kind === 2 ? 1.6 + hash(h0 * 5.5) * 1.2 : type === 0 ? 3.2 + hash(h0 * 5.5) * 2.6 : 4 + hash(h0 * 5.5) * 3.6;
-    const si = Math.min(3, Math.floor(se) + (hash(h0 * 2.2) < se - Math.floor(se) ? 1 : 0));
+    const [la, lb, lf] = lookAt(s), si = hash(h0 * 2.2) < lf ? lb : la;   // на стыке сезонов деревья вперемешку
     out.push({ X, s, size, type, kind, si, spr: TENV.trees[type][si][Math.floor(hash(h0 * 4.4) * 3)], rot: hash(h0 * 6.6) * 6.28 });
   }
   out.sort((a, b) => a.size - b.size);
@@ -1414,7 +1431,9 @@ function pushObjects3D(c, objs, sNear, sFar, vis) {
 function settlementSigns() { const out = []; for (const st of TRACK.settlements) { if (st.type === 'police') continue; out.push([st.from - 6, 'town', st.name], [st.to + 6, 'townEnd', st.name]); } return out; }
 
 // ===== Вид сверху под углом 60°: земля проецируется построчно из буфера сверху, деревья и машины — объёмные =====
-const TILT = { deg: 60, on: store('p3_tilt') !== '0', o: null };
+// три высоты камеры над машиной вместо вида строго сверху: ниже — крупнее машина, выше — дальше видно дорогу
+const CAM_LV = [{ hMul: 0.6, deg: 52, name: 'низко' }, { hMul: 1, deg: 60, name: 'средне' }, { hMul: 1.4, deg: 65, name: 'высоко' }];
+const TILT = { deg: 60, lvl: clamp(+(store('p3_camlvl') ?? 1) || 0, 0, 2), o: null };
 let TCAM = null;                                                  // параметры камеры текущего кадра
 function tiltProj(X, s, z) {
   const C = TCAM, dx = X - C.camX, dy = s - C.camS, dz = z - C.h, zc = dy * C.cos - dz * C.sin, yc = dy * C.sin + dz * C.cos;
@@ -1424,7 +1443,7 @@ function tiltProj(X, s, z) {
 function flatExtras(c, W, H, ppm, s0, carSY, camX, sA, sB) {
   const SX = (X) => W / 2 + (X - camX) * ppm, SYs = (s) => carSY - (s - s0) * ppm;
   for (const sl of [6, TRACK_LEN]) { const y = SYs(sl); if (y > -20 && y < H + 20) { const RH = halfAt(sl); for (let i = 0; i < 12; i++) { c.fillStyle = i % 2 ? '#111' : '#fff'; c.fillRect(SX(cx(sl) - RH) + i * RH * 2 * ppm / 12, y - 0.3 * ppm, RH * 2 * ppm / 12 + 1, 0.6 * ppm); } } }
-  for (let s = Math.floor(sA); s <= sB; s++) { const se = seasonAt(s); if (se > 1.5) continue;
+  for (let s = Math.floor(sA); s <= sB; s++) { const se = seasonAt(s), lk = lookAt(s); if (se > 1.5 || lk[lk[2] > 0.5 ? 1 : 0] >= 4) continue;   // листья на дороге только осенью
     for (let k = 0; k < 3; k++) { if (hash(s * 3.1 + k) > 0.55 * (1.5 - se)) continue; const X = cx(s) + (hash(s * 7.7 + k) - 0.5) * (halfAt(s) * 2 + 2), y = SYs(s + hash(s + k * 9));
       c.fillStyle = ['#e2b23a', '#d6752b', '#b8452a', '#c99a32'][k + (s & 1)]; c.beginPath(); c.ellipse(SX(X), y, 0.09 * ppm, 0.05 * ppm, hash(s * k + 1) * 3, 0, 7); c.fill(); } }
   for (const J of TRACK.jumps) for (let k = 0; k < 6; k++) { const sx = J.at - 12 - k * 8, y = SYs(sx); if (y < -20 || y > H + 20) continue; const RH = halfAt(sx); c.fillStyle = k % 2 ? '#111' : '#f5b800'; c.fillRect(SX(cx(sx) - RH), y - 1.2 * ppm, 2 * RH * ppm, 1.2 * ppm); }
@@ -1547,8 +1566,8 @@ function render3d(c, W, H) {
   LAT.camK = (LAT.camK ?? 0) + (clamp(vc / 50, 0, 1) - (LAT.camK ?? 0)) * 0.03;
   // камера смотрит на точку чуть впереди машины под 60°; машина у нижней трети экрана, с ростом скорости камера поднимается
   // широкий экран: камера положе (48°) и выше, видно дальше
-  const wide = W > H * 1.05, th = (wide ? 48 : TILT.deg) * Math.PI / 180, K = LAT.camK; let Hc = H * 0.66; const f = Math.min(H * 0.9, W * 1.9);
-  const h = f * 1.9 / (1.155 * 0.058 * W) * (1 + 0.6 * K) * (TILT.hMul || (wide ? 1.6 : 1)), lead = 4 + 10 * K;
+  const LV = CAM_LV[TILT.lvl] || CAM_LV[1], wide = W > H * 1.05, th = (wide ? 48 : LV.deg) * Math.PI / 180, K = LAT.camK; let Hc = H * 0.66; const f = Math.min(H * 0.9, W * 1.9);
+  const h = f * 1.9 / (1.155 * 0.058 * W) * (1 + 0.6 * K) * (TILT.hMul || (wide ? 1.6 : 1) * LV.hMul), lead = 4 + 10 * K;
   const s0 = car.x, camS = s0 + lead - h / Math.tan(th), camX = LAT.X * 0.6 + cx(s0) * 0.4;
   TCAM = { W, H, f, h, camS, camX, Hc, cos: Math.cos(th), sin: Math.sin(th) };
   // машина всегда выше нижней панели (педали и прибор): сдвигаем точку взгляда, пока корма машины не встанет на нужную строку
@@ -1666,7 +1685,7 @@ function tree3DSprite(t, bin, build = true) {
 const TREE_WARM = { q: null, done: false };
 function treeWarmStep(budgetMs = 6) {
   if (TREE_WARM.done || typeof TENV === 'undefined' || !TENV) return;
-  if (!TREE_WARM.q) { TREE_WARM.q = []; for (let type = 0; type < 4; type++) for (let si = 0; si < 4; si++) for (let v = 0; v < 3; v++) for (const kind of (type === 1 || type === 2 ? [1, 2] : [1])) for (let b = 0; b < TREE_BINS.length; b++) TREE_WARM.q.push([{ type, kind, spr: TENV.trees[type][si][v] }, b]); }
+  if (!TREE_WARM.q) { TREE_WARM.q = []; for (let type = 0; type < 4; type++) for (const si of [...new Set(STG)]) for (let v = 0; v < 3; v++) for (const kind of (type === 1 || type === 2 ? [1, 2] : [1])) for (let b = 0; b < TREE_BINS.length; b++) TREE_WARM.q.push([{ type, kind, spr: TENV.trees[type][si][v] }, b]); }
   const t0 = performance.now(); while (TREE_WARM.q.length && performance.now() - t0 < budgetMs) { const [tt, b] = TREE_WARM.q.pop(); tree3DSprite(tt, b); }
   if (!TREE_WARM.q.length) TREE_WARM.done = true;
 }
@@ -1674,7 +1693,7 @@ function drawTree3DFlat(c, t, p) {
   const conifer = t.type === 0 || t.type === 3, k = p.k, d = t.size * k * 1.1;
   if (conifer && t.type === 0) {
     const Hh = t.size * 2.4, top = tiltProj(t.X, t.s, Hh), mid = tiltProj(t.X, t.s, Hh * 0.45); if (!top) return;
-    c.fillStyle = t.si >= 2 ? '#2c4636' : '#1d3626'; c.beginPath(); c.moveTo(top.x, top.y); c.lineTo(p.x + d * 0.5, p.y - d * 0.1); c.lineTo(p.x - d * 0.5, p.y - d * 0.1); c.closePath(); c.fill();
+    c.fillStyle = t.si === 2 || t.si === 3 ? '#2c4636' : '#1d3626'; c.beginPath(); c.moveTo(top.x, top.y); c.lineTo(p.x + d * 0.5, p.y - d * 0.1); c.lineTo(p.x - d * 0.5, p.y - d * 0.1); c.closePath(); c.fill();
     c.drawImage(t.spr.img, mid.x - d * 0.5, mid.y - d * 0.42, d, d * 0.84);
   } else {
     const Hh = t.size * (t.kind === 2 ? 0.9 : 1.6), cr = tiltProj(t.X, t.s, Hh * 0.62); if (!cr) return;
@@ -1858,6 +1877,7 @@ function stepTraffic(dt) {
     // после удара: скольжение с трением 7 м/с², вращение гаснет
     const sp = Math.hypot(t.vX, t.vS), dec = Math.min(sp, 7 * dt); if (sp > 0) { t.vX -= t.vX / sp * dec; t.vS -= t.vS / sp * dec; }
     t.s += t.vS * dt; t.xOff += t.vX * dt; t.yawOff += t.wT * dt; t.wT *= Math.pow(0.15, dt);
+    if (!t.police) { t.stopT = Math.hypot(t.vX, t.vS) < 0.6 ? (t.stopT || 0) + dt : 0; if (t.stopT > 2.5) { t.crashed = false; t.vNow = 0; t.stopT = 0; t.yawOff = Math.atan2(Math.sin(t.yawOff), Math.cos(t.yawOff)); } }   // разбитая постояла и выруливает, а не стоит поперёк дороги до конца заезда
   }
   const lpE = (o) => clamp(o.lp + (o.xOff || 0) * o.dir / LANE, 0, 1);
   for (const t of traffic) {
@@ -1870,7 +1890,12 @@ function stepTraffic(dt) {
     const meAhead = myOff > -0.8 && Math.abs(myLp - lpE(t)) < 0.75 && gapMe > -1 && gapMe < 10 + t.vNow * (t.dir > 0 ? 0.9 : 2.2);
     const sfT = surfaceAt(t.s + t.dir * 25), slow = sfT === 'water' || nearFord(t.s + t.dir * 15, 3) ? 3 : t.v * clamp(SURF[sfT].mu + 0.1, 0.35, 1);
     let vT = Math.min(t.v, slow); for (const o of ahead) vT = Math.min(vT, o.crashed ? 0 : o.vNow * (gapTo(o) < 5 ? 0.8 : 1));
-    if (meAhead) vT = Math.min(vT, t.dir > 0 ? Math.max(0, car.vx * (gapMe < 5 ? 0.75 : 0.95)) : 0);
+    // встречная, остановившаяся из-за нас, ждёт, пока не освободим полосу: без запаса она подползает и снова встаёт
+    t.waitMe = t.dir < 0 && (meAhead || (t.waitMe && myOff > -0.8 && Math.abs(myLp - lpE(t)) < 0.9 && gapMe > -1 && gapMe < 18 + t.vNow * 2.2));
+    if (meAhead || t.waitMe) vT = Math.min(vT, t.dir > 0 ? Math.max(0, car.vx * (gapMe < 5 ? 0.75 : 0.95)) : 0);
+    // встречная стоит из-за нас дольше секунды — прижимается к своей обочине и пропускает
+    t.yieldT = t.waitMe && t.vNow < 1 ? (t.yieldT || 0) + dt : Math.max(0, (t.yieldT || 0) - dt);
+    if (t.yieldT > 1) { const laneOff = Math.abs(laneXc(t.s, t.dir, t.lp) - cx(t.s)), maxShift = Math.max(0, halfAt(t.s) + 1.0 - t.wid / 2 - laneOff); t.xOff = Math.max(t.xOff - 1.2 * dt, -maxShift); }   // съезжает на обочину до метра за край асфальта
     // обгон: впереди медленнее, соседняя полоса свободна — перестраиваемся
     if ((ahead.length || (meAhead && t.dir > 0)) && vT < t.v - 1.5 && t.lp === t.lane && halfAt(t.s) > LANE * 1.6 && halfAt(t.s + t.dir * 40) > LANE * 1.6) {
       const other = 1 - t.lane;
@@ -1881,6 +1906,7 @@ function stepTraffic(dt) {
     t.lp += clamp(t.lane - t.lp, -0.4 * dt, 0.4 * dt); if (t.lp === t.lane) t.blink = 0;
     t.braking = vT < t.vNow - 0.3; t.vNow += clamp(vT - t.vNow, -(meAhead ? 8 : 6) * dt, 2 * dt);
     t.s += t.dir * t.vNow * dt;
+    if ((t.yawOff || t.xOff) && !(t.yieldT > 0)) { t.yawOff *= Math.pow(0.3, dt); t.xOff *= Math.pow(0.45, dt); if (Math.abs(t.yawOff) < 0.01 && Math.abs(t.xOff) < 0.05) t.yawOff = t.xOff = 0; }   // после аварии возвращается в свою полосу
   }
   stepPoliceTop(dt);
   traffic = traffic.filter(t => (t.police && GAME.police.state === 'chase') || (t.s > car.x - 70 && t.s < car.x + 420));
@@ -1900,6 +1926,7 @@ function stepTraffic(dt) {
     // раздвигаем по массам
     const kMe = t.police && !t.crashed ? 0.3 : m2 / (M_ME + m2); LAT.X += nx * depth * kMe;   // полицию при касании раздвигаем сильнее, нас меньше — без дёрганья car.x += ns * depth * kMe; t.xOff -= nx * depth * (1 - kMe); t.s -= ns * depth * (1 - kMe);
     if (vn >= -0.3) continue;
+    if (!t.police && !t.crashed && vn > -2.5) { car.vx = Math.max(0, car.vx - Math.max(0, (vMe[0] * hx + vMe[1] * hy) * Math.max(0, -(nx * hx + ns * hy)))); continue; }   // упёрлись на шаге: машина не пускает, но это не авария; её скорость не трогаем, иначе мы тормозим попутную, упираясь ей в зад
     const pol = t.police && !t.crashed, J = -(1 + (pol ? 0.03 : e)) * vn / (1 / M_ME + 1 / m2) * (pol ? 0.6 : 1), dvMe = J / M_ME, dvTh = J / m2;
     const nvMe = [vMe[0] + dvMe * nx, vMe[1] + dvMe * ns];
     { const v0 = car.vx, vy0 = LAT.vy || 0; car.vx = Math.max(0, nvMe[0] * hx + nvMe[1] * hy); car.vx = Math.min(car.vx, v0 + (t.police ? 0.6 : 2.5));   // удар полиции (и разбитой тоже) не разгоняет нас, чужая машина — чуть-чуть
@@ -1921,13 +1948,14 @@ function stepTraffic(dt) {
     t.dmg[tz] = Math.min(1, t.dmg[tz] + Math.max(0, dvTh - 1) * 0.09);
     if (dvMe > 1.5) {
       AUDIO.crash(Math.min(1, dvMe / 14));
-      if (!t.police) policeSaw('ДТП');
+      if (!t.police && !t.reported && dvMe > 3) { t.reported = true; policeSaw('ДТП'); }   // ДТП полиция видит один раз на машину и только настоящее
       // удар засчитываем один раз за касание; если въехали в нас (разбитая полиция, занесённая машина), урон ограничен — не тотал от чужой ошибки
       const meN = Math.abs(vMe[0] * nx + vMe[1] * ns), thN = Math.abs(vTh[0] * nx + vTh[1] * ns);
       let hitD = (dvMe - 1.5) * 0.05; if (thN > meN) hitD = Math.min(hitD, t.police ? 0.12 : 0.18);
       // полиция: касание бортами на равных скоростях — царапина; за погоню от полиции не больше 30% урона
       if (t.police) { hitD = Math.min(hitD, 0.01 + Math.max(0, -vn - 5) * 0.02); const left = 0.3 - (GAME.polDmg || 0); hitD = Math.max(0, Math.min(hitD, left)); GAME.polDmg = (GAME.polDmg || 0) + hitD; }
-      if (GAME.hitCd <= 0) addDamage(hitD, t.dir < 0 && vn < -12 && meN >= thN ? 'Лобовое столкновение' : thN > meN ? 'В нас врезались' : 'Столкновение', zone, { X: LAT.X + cpX, s: car.x + cpS });
+      const fresh = !t.lastHit || GAME.t - t.lastHit > 1.5 || dvMe > 4; t.lastHit = GAME.t;   // одна машина — один урон за касание
+      if (GAME.hitCd <= 0 && fresh) addDamage(hitD, t.dir < 0 && vn < -12 && meN >= thN ? 'Лобовое столкновение' : thN > meN ? 'В нас врезались' : 'Столкновение', zone, { X: LAT.X + cpX, s: car.x + cpS });
       GAME.hitCd = 0.25;
       if (typeof spawnDebris === 'function') spawnDebris(Math.min(0.4, dvTh * 0.03), 'front', { X: tx + tcX, s: t.s + tcS }, t.kind === 'truck' ? t.col2 : t.col);
     }
@@ -2503,11 +2531,12 @@ setTimeout(() => { const m = document.getElementById('trkMode'), n = document.ge
   m.onclick = () => { TRACK_PREF.random = !TRACK_PREF.random; store('p3_track_random', TRACK_PREF.random ? '1' : '0'); store('p3_track_seed', TRACK.seed); TRACK_PREF.seed = TRACK.seed; updateTrackUI(); };
   n.onclick = () => { generateTrack(nextTrackSeed(true)); TRACK.used = false; resetGame(); updateTrackUI(); };
   updateTrackUI(); }, 0);
-function render(c, W, H) { if (TILT.on) render3d(c, W, H); else render90(c, W, H); }
+function render(c, W, H) { render3d(c, W, H); }
 TAP.garage = () => { GAME.running = false; GAME.done = false; AUDIO.silence(); document.getElementById('finish').style.display = 'none'; document.getElementById('start').style.display = 'flex'; resetGame(); drawPreview(); updateTrackUI(); };
-TAP.cam = () => { TILT.on = !TILT.on; store('p3_tilt', TILT.on ? '1' : '0'); const b = document.querySelector('[data-act=cam]'); if (b) b.textContent = TILT.on ? '60°' : '90°'; };
+const camLabel = () => { const b = document.querySelector('[data-act=cam]'); if (b) b.textContent = '▲' + (TILT.lvl + 1); };
+TAP.cam = () => { TILT.lvl = (TILT.lvl + 1) % CAM_LV.length; store('p3_camlvl', String(TILT.lvl)); camLabel(); };
 boot(update, render);
-setTimeout(() => { const b = document.querySelector('[data-act=cam]'); if (b) b.textContent = TILT.on ? '60°' : '90°'; }, 0);
+setTimeout(camLabel, 0);
 
 // ===== Мета-игра: сложность, медали, трасса дня, призрак лучшего заезда, достижения, отклик на удары =====
 const DIFFS = {

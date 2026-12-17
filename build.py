@@ -23,7 +23,7 @@ btn_top = '''<div class="btn ped" data-act="left" style="left:calc(var(--u)*0.9)
 <div class="btn chip" data-act="drive" style="right:calc(var(--u)*0.9 + env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + var(--u)*8.6)">4×4</div>
 <div class="btn chip" data-act="mute" style="right:calc(var(--u)*0.9 + env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + var(--u)*12.4)">🔊</div>
 <div class="btn chip" data-act="restart" style="right:calc(var(--u)*0.9 + env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + var(--u)*16.2)">↻</div>
-<div class="btn chip" data-act="cam" style="right:calc(var(--u)*0.9 + env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + var(--u)*20.0)">60°</div>
+<div class="btn chip" data-act="cam" style="right:calc(var(--u)*0.9 + env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + var(--u)*20.0)">▲2</div>
 <div class="btn chip" data-act="garage" style="right:calc(var(--u)*0.9 + env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + var(--u)*23.8)">🏠</div>
 <div class="btn chip" data-act="cruise" style="right:calc(var(--u)*0.9 + env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + var(--u)*27.6)">КК</div>'''
 SEARCH = {'side': 'Браузерная 2D-гонка с видом сбоку: кроссовер едет 3 км от осени к зиме по асфальту, грязи, броду и гололёду, мимо камер скорости. Меняются погода и время суток, летят листья и снег. Ручная коробка на 7 передач с лепестками и зонами переключения, бензин и повреждения, передний и полный привод. Работает на телефоне в горизонтальной ориентации и с клавиатуры.',
@@ -33,7 +33,7 @@ ROT = {'side': ('@media (orientation:portrait) and (pointer:coarse){#rotate{disp
 os.makedirs('dist', exist_ok=True)
 for view, title, head, btn, hint in [x for x in [
     ('side', 'Прототип А: вид сбоку', 'Вид сбоку', btn_side, 'Зелёная зона на тахометре — когда переключаться вверх, мимо зоны +1 с. Клавиатура: → газ, ← тормоз, ↑/↓ передачи, пробел привод, M звук, R заново.'),
-    ('top', 'Прототип Б: вид сверху', 'Вид сверху', btn_top, 'Коробка автомат. Кнопка 60°/90° меняет угол камеры. Клавиатура: ↑ газ, ↓ тормоз, ←/→ руль, пробел ручник, F полный привод, K круиз, M звук, R заново, C угол камеры.')] if x[0] == 'top']:
+    ('top', 'Прототип Б: вид сверху', 'Вид сверху', btn_top, 'Коробка автомат. Кнопка ▲ переключает три высоты камеры. Клавиатура: ↑ газ, ↓ тормоз, ←/→ руль, пробел ручник, F полный привод, K круиз, M звук, R заново, C высота камеры.')] if x[0] == 'top']:
     out = (tpl.replace('{{TITLE}}', title).replace('{{SEARCH}}', SEARCH[view]).replace('{{HEAD}}', head).replace('{{BUTTONS}}', btn)
            .replace('{{HINT}}', hint).replace('{{VIEW}}', view).replace('{{ROTATE_CSS}}', ROT[view][0]).replace('{{ROTATE_TXT}}', ROT[view][1]).replace('{{ASSETS}}', assets).replace('{{CORE}}', core).replace('{{VIEWJS}}', (open('top_env.js').read() + '\n' + open('top_objects.js').read() + '\n' + open('top_tilt.js').read() + '\n' if view == 'top' else '') + open(view + '.js').read() + ('\n' + open('meta.js').read() if view == 'top' else '')))
     open(f'dist/{view}.html', 'w').write(out); print(view, len(out) // 1024, 'KB')

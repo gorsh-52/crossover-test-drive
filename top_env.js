@@ -47,7 +47,11 @@ function buildTextures() {
     tile(S, '#6c7634', (x, w) => { blobs(x, w, S, 70, ['rgb(96,108,42)', 'rgb(128,134,62)', 'rgb(88,96,38)', 'rgb(140,128,64)'], 30, 110, 0.5); strokes(x, S, 9000, ['#4f5a22', '#8b9446', '#a5a058', '#5e6a2a'], 2, 6, 1.2, 0.55); dots(x, S, 1400, LEAF, 1.4, 3, 0.9, true); }),
     tile(S, '#6d6340', (x, w) => { blobs(x, w, S, 70, ['rgb(118,104,64)', 'rgb(92,86,50)', 'rgb(130,112,70)', 'rgb(84,90,48)'], 30, 110, 0.5); strokes(x, S, 9000, ['#8c7a4c', '#5a5232', '#a48f5a', '#6b6a3c'], 2, 7, 1.2, 0.55); dots(x, S, 2200, ['#9a6a2e', '#7a4e22', '#b8842e', '#8a5a26'], 1.4, 3, 0.9, true); }),
     tile(S, '#d4dce1', (x, w) => { blobs(x, w, S, 60, ['rgb(150,140,110)', 'rgb(120,112,84)', 'rgb(180,170,140)'], 10, 45, 0.45); blobs(x, w, S, 50, ['rgb(236,242,246)', 'rgb(200,212,222)'], 40, 120, 0.6); strokes(x, S, 1800, ['#7a6c4a', '#8f8058'], 2, 5, 1, 0.5); }),
-    tile(S, '#edf2f5', (x, w) => { blobs(x, w, S, 70, ['rgb(214,224,234)', 'rgb(255,255,255)', 'rgb(200,214,228)'], 40, 140, 0.6); dots(x, S, 900, ['#ffffff', '#cfdbe6'], 0.6, 1.4, 0.8); })
+    tile(S, '#edf2f5', (x, w) => { blobs(x, w, S, 70, ['rgb(214,224,234)', 'rgb(255,255,255)', 'rgb(200,214,228)'], 40, 140, 0.6); dots(x, S, 900, ['#ffffff', '#cfdbe6'], 0.6, 1.4, 0.8); }),
+    // лето: сочная трава, редкие полевые цветы
+    tile(S, '#4f8a34', (x, w) => { blobs(x, w, S, 70, ['rgb(72,130,48)', 'rgb(98,152,58)', 'rgb(60,112,40)', 'rgb(110,160,70)'], 30, 110, 0.5); strokes(x, S, 9000, ['#3c6e26', '#6fa848', '#88b85a', '#4a7e2e'], 2, 6, 1.2, 0.55); dots(x, S, 600, ['#f2e14c', '#ffffff', '#c99ee0'], 1.2, 2.4, 0.9, true); }),
+    // весна: молодая трава, проталины и лужи, одуванчики
+    tile(S, '#6e8a3e', (x, w) => { blobs(x, w, S, 70, ['rgb(118,150,62)', 'rgb(140,168,74)', 'rgb(98,124,52)'], 30, 110, 0.5); blobs(x, w, S, 26, ['rgb(104,84,56)', 'rgb(88,72,48)'], 20, 70, 0.55); blobs(x, w, S, 10, ['rgb(70,90,100)'], 14, 40, 0.6); strokes(x, S, 7000, ['#9cc25a', '#5e7e32', '#b4d070'], 2, 5, 1.1, 0.55); dots(x, S, 500, ['#ffd83a', '#f6e27a'], 1.1, 2.2, 0.95, true); })
   ];
   T.field = [
     tile(S, '#6e5434', (x, w) => { for (let i = 0; i < S; i += 12) { x.fillStyle = i % 24 ? 'rgba(60,40,20,.35)' : 'rgba(150,120,80,.22)'; x.fillRect(i, 0, 6, S); } blobs(x, w, S, 40, ['rgb(90,70,40)', 'rgb(130,104,66)'], 30, 90, 0.4); strokes(x, S, 2500, ['#c9b070', '#a89058'], 3, 7, 1.2, 0.45, Math.PI / 2); }),
@@ -93,7 +97,7 @@ function crownCanvas(type, season, seed) {
         x.fillStyle = g; x.beginPath();
         for (let i = 0; i <= pts * 2; i++) { const a = rot + i / (pts * 2) * 6.283, q = i % 2 ? 0.62 + r() * 0.1 : 1 - r() * 0.08; x.lineTo(cx0 + Math.cos(a) * rr * q, cy0 + Math.sin(a) * rr * q); }
         x.fill();
-        if (season >= 2) {                              // снег на верхних лапах
+        if (season === 2 || season === 3) {             // снег на верхних лапах
           const k = season === 2 ? 0.45 : 0.85; x.fillStyle = `rgba(248,251,253,${k})`;
           for (let i = 0; i < pts; i++) { const a = rot + i / pts * 6.283; if (Math.cos(a + 0.8) < -0.2 && season === 2) continue; x.beginPath(); x.ellipse(cx0 + Math.cos(a) * rr * 0.7, cy0 + Math.sin(a) * rr * 0.7, rr * 0.16, rr * 0.08, a, 0, 7); x.fill(); }
         }
@@ -101,7 +105,7 @@ function crownCanvas(type, season, seed) {
     } else {
       for (let i = 0; i < 11; i++) { const a = r() * 6.28, d = R * 0.5 * Math.sqrt(r()), rr = R * (0.32 + r() * 0.16); lit(cx0 + Math.cos(a) * d, cy0 + Math.sin(a) * d, rr, '#4f7a3e', '#1b3a20'); }
       x.strokeStyle = 'rgba(120,160,90,.35)'; x.lineWidth = 1; for (let i = 0; i < 160; i++) { const a = r() * 6.28, d = R * 0.85 * Math.sqrt(r()), px = cx0 + Math.cos(a) * d, py = cy0 + Math.sin(a) * d, t = r() * 6.28; x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(t) * 4, py + Math.sin(t) * 4); x.stroke(); }
-      if (season >= 2) { x.fillStyle = `rgba(248,251,253,${season === 2 ? 0.5 : 0.85})`; for (let i = 0; i < 9; i++) { const a = r() * 6.28, d = R * 0.45 * Math.sqrt(r()); x.beginPath(); x.arc(cx0 + Math.cos(a) * d - 4, cy0 + Math.sin(a) * d - 4, R * (0.14 + r() * 0.1), 0, 7); x.fill(); } }
+      if (season === 2 || season === 3) { x.fillStyle = `rgba(248,251,253,${season === 2 ? 0.5 : 0.85})`; for (let i = 0; i < 9; i++) { const a = r() * 6.28, d = R * 0.45 * Math.sqrt(r()); x.beginPath(); x.arc(cx0 + Math.cos(a) * d - 4, cy0 + Math.sin(a) * d - 4, R * (0.14 + r() * 0.1), 0, 7); x.fill(); } }
     }
     return c;
   }
@@ -109,15 +113,17 @@ function crownCanvas(type, season, seed) {
   const PAL = birch ? [['#f6d665', '#b8861c'], ['#efc848', '#a8741a'], ['#ffe27a', '#c49526']] : [['#f08a3c', '#8e2c18'], ['#e0602e', '#7a2414'], ['#f4a548', '#9c4a1c'], ['#d4422a', '#6e1a12']];
   const LATE = [['#b88a46', '#5e3e1c'], ['#a2743a', '#4e3218']];
   const twig = birch ? '#8c867a' : '#4a3626';
-  if (season === 0 || season === 1) {
-    if (season === 1) branches(twig, false);
-    const n = season === 0 ? 34 : 13;
+  const GREEN = birch ? [['#a6cf62', '#4e7c26'], ['#92c056', '#426e20']] : [['#6fa443', '#2c5a1e'], ['#5d9438', '#244e18'], ['#82b450', '#36622a']];
+  const YOUNG = [['#c8e67e', '#7aa83c'], ['#b6dc6a', '#6a9a32']], BLOSSOM = [['#fff4f6', '#e0b8c4'], ['#ffffff', '#d8d0d6']];
+  if (season === 0 || season === 1 || season === 4 || season === 5) {
+    if (season === 1 || season === 5) branches(twig, false);
+    const n = { 0: 34, 1: 13, 4: 38, 5: 22 }[season], blossom = season === 5 && type === 2 && seed % 3 === 0;   // весной часть лиственных цветёт
     for (let i = 0; i < n; i++) {
-      const a = r() * 6.28, d = R * 0.62 * Math.sqrt(r()), rr = R * (season === 0 ? 0.24 + r() * 0.16 : 0.16 + r() * 0.12);
-      const p = season === 0 ? PAL[Math.floor(r() * PAL.length)] : LATE[Math.floor(r() * LATE.length)];
+      const a = r() * 6.28, d = R * 0.62 * Math.sqrt(r()), rr = R * (season === 0 || season === 4 ? 0.24 + r() * 0.16 : 0.14 + r() * 0.12);
+      const P2 = { 0: PAL, 1: LATE, 4: GREEN, 5: blossom ? BLOSSOM : YOUNG }[season], p = P2[Math.floor(r() * P2.length)];
       lit(cx0 + Math.cos(a) * d, cy0 + Math.sin(a) * d, rr, p[0], p[1]);
     }
-    if (season === 0) { const g = x.createRadialGradient(cx0 - R * 0.4, cy0 - R * 0.4, 0, cx0, cy0, R * 1.1); g.addColorStop(0, 'rgba(255,255,220,.18)'); g.addColorStop(0.6, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.18)'); x.fillStyle = g; x.globalCompositeOperation = 'source-atop'; x.fillRect(0, 0, N, N); x.globalCompositeOperation = 'source-over'; }
+    if (season === 0 || season === 4) { const g = x.createRadialGradient(cx0 - R * 0.4, cy0 - R * 0.4, 0, cx0, cy0, R * 1.1); g.addColorStop(0, 'rgba(255,255,220,.18)'); g.addColorStop(0.6, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.18)'); x.fillStyle = g; x.globalCompositeOperation = 'source-atop'; x.fillRect(0, 0, N, N); x.globalCompositeOperation = 'source-over'; }
   } else branches(twig, season === 3 || r() < 0.5);
   return c;
 }
@@ -130,7 +136,7 @@ function shadowOf(img) {
 // кроны рисуются при первом появлении, а не на старте
 function buildTrees() {
   const T = [];
-  for (let type = 0; type < 4; type++) { T[type] = []; for (let s = 0; s < 4; s++) { T[type][s] = []; for (let v = 0; v < 3; v++) { const seed = type * 100 + s * 10 + v, o = { _i: null, _s: null, get img() { return this._i || (this._i = crownCanvas(type, s, seed)); }, get sh() { return this._s || (this._s = shadowOf(this.img)); } }; T[type][s].push(o); } } }
+  for (let type = 0; type < 4; type++) { T[type] = []; for (let s = 0; s < 6; s++) { T[type][s] = []; for (let v = 0; v < 3; v++) { const seed = type * 100 + s * 10 + v, o = { _i: null, _s: null, get img() { return this._i || (this._i = crownCanvas(type, s, seed)); }, get sh() { return this._s || (this._s = shadowOf(this.img)); } }; T[type][s].push(o); } } }
   return T;
 }
 function ensureEnv() { if (!TENV) TENV = { tex: buildTextures(), trees: buildTrees(), pat: new Map() }; }
@@ -147,9 +153,9 @@ function drawGround(c, W, H, ppm, s0, carSY, camX, L) {
   const SP = { asphalt: pAsph, wet: pAsph, gravel: pGrav, mud: P(T.mud), deep: P(T.deep), packed: P(T.packed), deepsnow: P(T.deepsnow), ice: P(T.ice), water: P(T.water) };
   const BAND = 24;
   for (let y0 = 0; y0 < H; y0 += BAND) {
-    const se = seasonAt(s0 + (carSY - y0 - BAND / 2) / ppm), si = Math.min(2, Math.floor(se)), fr = clamp(se - si, 0, 1);
-    c.fillStyle = pGr[si]; c.fillRect(0, y0, W, BAND);
-    if (fr > 0.02) { c.globalAlpha = fr; c.fillStyle = pGr[si + 1]; c.fillRect(0, y0, W, BAND); c.globalAlpha = 1; }
+    const [la, lb, fr] = lookAt(s0 + (carSY - y0 - BAND / 2) / ppm);
+    c.fillStyle = pGr[la]; c.fillRect(0, y0, W, BAND);
+    if (fr > 0.02) { c.globalAlpha = fr; c.fillStyle = pGr[lb]; c.fillRect(0, y0, W, BAND); c.globalAlpha = 1; }
   }
   // выборка по строкам, дальше всё рисуем контурами: одна заливка на участок вместо тысячи прямоугольников
   const R = [];
@@ -239,7 +245,7 @@ function collectTrees(W, H, ppm, s0, carSY, camX, padBot = 6) {
     const se = seasonAt(s), conifer = 0.3 + 0.25 * clamp((se - 1.2) / 0.8, 0, 1) + 0.25 * (noise2(X / 60 + 5, s / 60) - 0.5);
     const hT = hash(h0 * 9.3), type = kind === 2 ? (hT < 0.5 ? 1 : 2) : hT < conifer * 0.65 ? 0 : hT < conifer ? 3 : hT < conifer + (1 - conifer) * 0.55 ? 1 : 2;
     size = kind === 2 ? 1.6 + hash(h0 * 5.5) * 1.2 : type === 0 ? 3.2 + hash(h0 * 5.5) * 2.6 : 4 + hash(h0 * 5.5) * 3.6;
-    const si = Math.min(3, Math.floor(se) + (hash(h0 * 2.2) < se - Math.floor(se) ? 1 : 0));
+    const [la, lb, lf] = lookAt(s), si = hash(h0 * 2.2) < lf ? lb : la;   // на стыке сезонов деревья вперемешку
     out.push({ X, s, size, type, kind, si, spr: TENV.trees[type][si][Math.floor(hash(h0 * 4.4) * 3)], rot: hash(h0 * 6.6) * 6.28 });
   }
   out.sort((a, b) => a.size - b.size);

@@ -10,8 +10,13 @@ const fordDipAt = (x) => FORDS.find(f => x > f.from - FORD_BANK && x < f.to + FO
 const fordAt = (x) => FORDS.find(f => x > f.from && x < f.to);
 const nearFord = (x, m) => FORDS.some(f => x > f.from - m && x < f.to + m);
 let ZONES = [{ from: 300, to: 440, limit: 60, cam: 380 }, { from: 1600, to: 1720, limit: 60, cam: 1660 }, { from: 2600, to: 2720, limit: 60, cam: 2660 }];
-const SEASONS = [[0, 0], [650, 0], [1100, 1], [1450, 1], [1950, 2], [2100, 2], [2600, 3], [9999, 3]];   // переходы по 400–500 м, без резкой смены
-const SEASON_NAME = ['осень', 'поздняя осень', 'первый снег', 'зима'];
+// сезоны: на трассе четыре этапа подряд по годовому кругу, первый этап случайный. Вид этапа (LOOK) задаёт траву и кроны,
+// холод (LOOK_COLD) — снег, гололёд и погоду: весна по холоду как поздняя осень, слякоть без снега
+const SEASONS = [[0, 0], [650, 0], [1100, 1], [1450, 1], [1950, 2], [2100, 2], [2600, 3], [9999, 3]];   // [метр, номер этапа]: переходы по 400–500 м, без резкой смены
+const LOOK_NAME = ['осень', 'поздняя осень', 'первый снег', 'зима', 'лето', 'весна'], LOOK_COLD = [0, 1, 2, 3, 0, 1];
+const YEAR = [4, 0, 1, 2, 3, 5];                                   // годовой круг: лето, осень, поздняя осень, первый снег, зима, весна
+let STG = [0, 1, 2, 3];                                            // виды четырёх этапов текущей трассы
+function setSeasons(start) { STG = [0, 1, 2, 3].map(k => YEAR[(start + k) % YEAR.length]); }
 const COLORS = [['Белый', '#eeeeea'], ['Белый металлик', '#e3e6e6'], ['Серебристый', '#b4b8bc'], ['Серый металлик', '#6b6e6c'],
   ['Графитовый перламутр', '#4a4d51'], ['Чёрный металлик', '#151618'], ['Тёмно-синий', '#1e3550'], ['Ярко-синий', '#2b5ea6'],
   ['Тёмно-красный', '#6d1a23'], ['Тёмно-зелёный', '#3a4a3c'], ['Золотистый', '#a88d5e'], ['Коричневый', '#5a4636']];
@@ -20,7 +25,12 @@ const DAY_SECONDS = 180;          // сутки за 3 минуты: в прот
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const mix = (a, b, t) => a + (b - a) * t;
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
-function seasonAt(x) { for (let i = 1; i < SEASONS.length; i++) if (x <= SEASONS[i][0]) { const [x0, s0] = SEASONS[i - 1], [x1, s1] = SEASONS[i]; return s0 + (s1 - s0) * (x - x0) / (x1 - x0); } return 3; }
+function stagePos(x) { for (let i = 1; i < SEASONS.length; i++) if (x <= SEASONS[i][0]) { const [x0, s0] = SEASONS[i - 1], [x1, s1] = SEASONS[i]; return s0 + (s1 - s0) * (x - x0) / (x1 - x0); } return 3; }
+// холод в точке трассы: 0 тепло, 1 слякоть, от 1.6 снег, 3 зима
+function seasonAt(x) { const p = stagePos(x), i = Math.min(2, Math.floor(p)), f = p - i; return LOOK_COLD[STG[i]] * (1 - f) + LOOK_COLD[STG[i + 1]] * f; }
+// вид в точке трассы: два соседних вида и доля второго
+function lookAt(x) { const p = stagePos(x), i = Math.min(2, Math.floor(p)); return [STG[i], STG[i + 1], clamp(p - i, 0, 1)]; }
+const seasonName = (x) => LOOK_NAME[STG[Math.min(3, Math.round(stagePos(x)))]];
 
 // рельеф: холмы, гребень для прыжка, ложбина брода
 // параметры трассы: по умолчанию прежняя трасса, генератор (track_gen.js) их заменяет

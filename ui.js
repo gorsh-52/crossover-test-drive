@@ -95,7 +95,7 @@ function drawHUD(c, W, H, u) {
   // скорость, сутки, погода
   c.textAlign = 'right'; c.fillStyle = '#fff'; c.font = '800 ' + 2.1 * u + 'px system-ui'; c.fillText(Math.round(kmh()), W - 5.6 * u, 1.6 * u);
   c.font = 1.0 * u + 'px system-ui'; c.fillText('км/ч', W - 1.2 * u, 1.8 * u);
-  c.fillText(clock() + ' · ' + W_NAME[ENV.weather] + ' · ' + SEASON_NAME[Math.min(3, Math.round(seasonAt(car.x)))], W - 1.2 * u, 3.4 * u);
+  c.fillText(clock() + ' · ' + W_NAME[ENV.weather] + ' · ' + seasonName(car.x), W - 1.2 * u, 3.4 * u);
   hudBars(c, 1.2 * u, 4.4 * u + 0.8 * u, 13 * u, u); hudAlerts(c, W - 6 * u, 6.2 * u, u);
   if (GAME.overT > 0) { c.fillStyle = '#ff4d4d'; c.textAlign = 'center'; c.font = '800 ' + 1.5 * u + 'px system-ui'; c.fillText('ПЕРЕКРУТ ' + (5 - GAME.overT).toFixed(1) + ' с', W / 2, 5.6 * u); }
   if (car.stall > 0) { c.fillStyle = '#ff6b6b'; c.textAlign = 'left'; c.font = '700 ' + 1.1 * u + 'px system-ui'; c.fillText('ЗАГЛОХ ' + car.stall.toFixed(1), W / 2 + 8 * u, 2.2 * u); }

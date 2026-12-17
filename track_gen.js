@@ -4,6 +4,7 @@ const TOWNS = ['Озёрск', 'Красногорье', 'Светлоград',
 function rngOf(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function generateTrack(seed) {
   const r = rngOf(seed), R = (a, b) => a + r() * (b - a), pick = (arr) => arr[Math.floor(r() * arr.length)];
+  setSeasons(Math.floor(rngOf(seed * 31 + 7)() * 6));            // первый сезон случайный, свой генератор: остальная трасса от зерна не меняется
   const layout = [], fords = [], zones = [], jumps = [], settl = [];
   let s = 0, last = '';
   const add = (len, surf) => { len = Math.round(len); if (layout.length && layout[layout.length - 1][2] === surf) layout[layout.length - 1][1] += len; else layout.push([s, s + len, surf]); s += len; };
@@ -30,8 +31,8 @@ function generateTrack(seed) {
     else if (type === 'police') { const len = 170; settl.push({ type, from: s, to: s + len, name: 'Пост ДПС', flat: 0.4, road: 'asphalt' }); zones.push({ from: s + 15, to: s + len - 15, limit: 50, cam: Math.round(s + len * 0.55) }); add(len, 'asphalt'); }
   }
   add(TRACK_LEN + 300 - s, 'asphalt');
-  // гололёд на зимней части: одно пятно на асфальте вне посёлков
-  for (let tries = 0; tries < 20; tries++) { const a = Math.round(R(2300, TRACK_LEN - 120)), seg = layout.find(q => a >= q[0] && a + 50 < q[1] && q[2] === 'asphalt');
+  // гололёд там, где на трассе снег: одно пятно на асфальте вне посёлков
+  for (let tries = 0; tries < 20; tries++) { const a = Math.round(R(300, TRACK_LEN - 120)); if (seasonAt(a) < 2.2 || seasonAt(a + 50) < 2.2) continue; const seg = layout.find(q => a >= q[0] && a + 50 < q[1] && q[2] === 'asphalt');
     if (!seg || settl.some(st => a + 50 > st.from - 30 && a < st.to + 30)) continue;
     const i = layout.indexOf(seg); layout.splice(i, 1, [seg[0], a, 'asphalt'], [a, a + 50, 'ice'], [a + 50, seg[1], 'asphalt']); break; }
   // канистры примерно каждые 600 м, не в броде и не на трамплине

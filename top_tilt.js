@@ -1,5 +1,7 @@
 // ===== Вид сверху под углом 60°: земля проецируется построчно из буфера сверху, деревья и машины — объёмные =====
-const TILT = { deg: 60, on: store('p3_tilt') !== '0', o: null };
+// три высоты камеры над машиной вместо вида строго сверху: ниже — крупнее машина, выше — дальше видно дорогу
+const CAM_LV = [{ hMul: 0.6, deg: 52, name: 'низко' }, { hMul: 1, deg: 60, name: 'средне' }, { hMul: 1.4, deg: 65, name: 'высоко' }];
+const TILT = { deg: 60, lvl: clamp(+(store('p3_camlvl') ?? 1) || 0, 0, 2), o: null };
 let TCAM = null;                                                  // параметры камеры текущего кадра
 function tiltProj(X, s, z) {
   const C = TCAM, dx = X - C.camX, dy = s - C.camS, dz = z - C.h, zc = dy * C.cos - dz * C.sin, yc = dy * C.sin + dz * C.cos;
@@ -9,7 +11,7 @@ function tiltProj(X, s, z) {
 function flatExtras(c, W, H, ppm, s0, carSY, camX, sA, sB) {
   const SX = (X) => W / 2 + (X - camX) * ppm, SYs = (s) => carSY - (s - s0) * ppm;
   for (const sl of [6, TRACK_LEN]) { const y = SYs(sl); if (y > -20 && y < H + 20) { const RH = halfAt(sl); for (let i = 0; i < 12; i++) { c.fillStyle = i % 2 ? '#111' : '#fff'; c.fillRect(SX(cx(sl) - RH) + i * RH * 2 * ppm / 12, y - 0.3 * ppm, RH * 2 * ppm / 12 + 1, 0.6 * ppm); } } }
-  for (let s = Math.floor(sA); s <= sB; s++) { const se = seasonAt(s); if (se > 1.5) continue;
+  for (let s = Math.floor(sA); s <= sB; s++) { const se = seasonAt(s), lk = lookAt(s); if (se > 1.5 || lk[lk[2] > 0.5 ? 1 : 0] >= 4) continue;   // листья на дороге только осенью
     for (let k = 0; k < 3; k++) { if (hash(s * 3.1 + k) > 0.55 * (1.5 - se)) continue; const X = cx(s) + (hash(s * 7.7 + k) - 0.5) * (halfAt(s) * 2 + 2), y = SYs(s + hash(s + k * 9));
       c.fillStyle = ['#e2b23a', '#d6752b', '#b8452a', '#c99a32'][k + (s & 1)]; c.beginPath(); c.ellipse(SX(X), y, 0.09 * ppm, 0.05 * ppm, hash(s * k + 1) * 3, 0, 7); c.fill(); } }
   for (const J of TRACK.jumps) for (let k = 0; k < 6; k++) { const sx = J.at - 12 - k * 8, y = SYs(sx); if (y < -20 || y > H + 20) continue; const RH = halfAt(sx); c.fillStyle = k % 2 ? '#111' : '#f5b800'; c.fillRect(SX(cx(sx) - RH), y - 1.2 * ppm, 2 * RH * ppm, 1.2 * ppm); }
@@ -132,8 +134,8 @@ function render3d(c, W, H) {
   LAT.camK = (LAT.camK ?? 0) + (clamp(vc / 50, 0, 1) - (LAT.camK ?? 0)) * 0.03;
   // камера смотрит на точку чуть впереди машины под 60°; машина у нижней трети экрана, с ростом скорости камера поднимается
   // широкий экран: камера положе (48°) и выше, видно дальше
-  const wide = W > H * 1.05, th = (wide ? 48 : TILT.deg) * Math.PI / 180, K = LAT.camK; let Hc = H * 0.66; const f = Math.min(H * 0.9, W * 1.9);
-  const h = f * 1.9 / (1.155 * 0.058 * W) * (1 + 0.6 * K) * (TILT.hMul || (wide ? 1.6 : 1)), lead = 4 + 10 * K;
+  const LV = CAM_LV[TILT.lvl] || CAM_LV[1], wide = W > H * 1.05, th = (wide ? 48 : LV.deg) * Math.PI / 180, K = LAT.camK; let Hc = H * 0.66; const f = Math.min(H * 0.9, W * 1.9);
+  const h = f * 1.9 / (1.155 * 0.058 * W) * (1 + 0.6 * K) * (TILT.hMul || (wide ? 1.6 : 1) * LV.hMul), lead = 4 + 10 * K;
   const s0 = car.x, camS = s0 + lead - h / Math.tan(th), camX = LAT.X * 0.6 + cx(s0) * 0.4;
   TCAM = { W, H, f, h, camS, camX, Hc, cos: Math.cos(th), sin: Math.sin(th) };
   // машина всегда выше нижней панели (педали и прибор): сдвигаем точку взгляда, пока корма машины не встанет на нужную строку
@@ -251,7 +253,7 @@ function tree3DSprite(t, bin, build = true) {
 const TREE_WARM = { q: null, done: false };
 function treeWarmStep(budgetMs = 6) {
   if (TREE_WARM.done || typeof TENV === 'undefined' || !TENV) return;
-  if (!TREE_WARM.q) { TREE_WARM.q = []; for (let type = 0; type < 4; type++) for (let si = 0; si < 4; si++) for (let v = 0; v < 3; v++) for (const kind of (type === 1 || type === 2 ? [1, 2] : [1])) for (let b = 0; b < TREE_BINS.length; b++) TREE_WARM.q.push([{ type, kind, spr: TENV.trees[type][si][v] }, b]); }
+  if (!TREE_WARM.q) { TREE_WARM.q = []; for (let type = 0; type < 4; type++) for (const si of [...new Set(STG)]) for (let v = 0; v < 3; v++) for (const kind of (type === 1 || type === 2 ? [1, 2] : [1])) for (let b = 0; b < TREE_BINS.length; b++) TREE_WARM.q.push([{ type, kind, spr: TENV.trees[type][si][v] }, b]); }
   const t0 = performance.now(); while (TREE_WARM.q.length && performance.now() - t0 < budgetMs) { const [tt, b] = TREE_WARM.q.pop(); tree3DSprite(tt, b); }
   if (!TREE_WARM.q.length) TREE_WARM.done = true;
 }
@@ -259,7 +261,7 @@ function drawTree3DFlat(c, t, p) {
   const conifer = t.type === 0 || t.type === 3, k = p.k, d = t.size * k * 1.1;
   if (conifer && t.type === 0) {
     const Hh = t.size * 2.4, top = tiltProj(t.X, t.s, Hh), mid = tiltProj(t.X, t.s, Hh * 0.45); if (!top) return;
-    c.fillStyle = t.si >= 2 ? '#2c4636' : '#1d3626'; c.beginPath(); c.moveTo(top.x, top.y); c.lineTo(p.x + d * 0.5, p.y - d * 0.1); c.lineTo(p.x - d * 0.5, p.y - d * 0.1); c.closePath(); c.fill();
+    c.fillStyle = t.si === 2 || t.si === 3 ? '#2c4636' : '#1d3626'; c.beginPath(); c.moveTo(top.x, top.y); c.lineTo(p.x + d * 0.5, p.y - d * 0.1); c.lineTo(p.x - d * 0.5, p.y - d * 0.1); c.closePath(); c.fill();
     c.drawImage(t.spr.img, mid.x - d * 0.5, mid.y - d * 0.42, d, d * 0.84);
   } else {
     const Hh = t.size * (t.kind === 2 ? 0.9 : 1.6), cr = tiltProj(t.X, t.s, Hh * 0.62); if (!cr) return;
