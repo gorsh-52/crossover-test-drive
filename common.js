@@ -79,7 +79,7 @@ function stepEnv(dt, carX) {
   if (ENV.next <= 0) { ENV.weather = pickWeather(season); ENV.next = 25 + Math.random() * 20; ENV.wInt = 0; }
   const target = ENV.weather === 'clear' ? 0 : 1;
   ENV.wInt += (target - ENV.wInt) * Math.min(1, dt / 4);
-  if (ENV.weather === 'rain') ENV.wet = Math.min(1, ENV.wet + dt * 0.08 * ENV.wInt); else ENV.wet = Math.max(0, ENV.wet - dt * 0.02);
+  if (ENV.weather === 'rain') ENV.wet = Math.min(1, ENV.wet + dt * 0.2 * ENV.wInt);   // асфальт намокает за 2–4 с, иначе панель долго пишет «сухой» под дождём else ENV.wet = Math.max(0, ENV.wet - dt * 0.02);
   ENV.wind = 1.2 + Math.sin(performance.now() / 7000) * 0.8;
 }
 const sunElev = () => Math.sin((ENV.tod - 6) / 12 * Math.PI);           // >0 день

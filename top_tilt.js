@@ -7,9 +7,43 @@ function tiltProj(X, s, z) {
   const C = TCAM, dx = X - C.camX, dy = s - C.camS, dz = z - C.h, zc = dy * C.cos - dz * C.sin, yc = dy * C.sin + dz * C.cos;
   return zc > 0.5 ? { x: C.W / 2 + dx * C.f / zc, y: C.Hc - yc * C.f / zc, k: C.f / zc, zc } : null;
 }
+// следы шин на твёрдом покрытии: резкое торможение (даже с ABS резина оставляет след), занос, ручник.
+// Точки лежат в мире и рисуются в буфер земли; у каждого колеса своя непрерывная линия
+let SKIDS = [], skidSeq = 0, skidOn = [false, false, false, false];
+const SKID_SURF = { asphalt: 1, wet: 0.7, packed: 0.45 };
+function emitSkids(dt, air) {
+  const v = car.vx, decel = GAME.vPrev !== undefined ? (GAME.vPrev - v) / Math.max(dt, 1e-3) : 0; GAME.vPrev = v;
+  const k = SKID_SURF[ENVT.surface(car.x)] || 0, brake = INP.brake && v > 4 && decel > 5.5 ? clamp((decel - 5.5) / 3, 0.35, 0.8) : 0;
+  const lat = clamp(((GAME.skidLat || 0) - 0.25) / 0.5, 0, 1), hand = INP.hand && v > 3 ? 0.85 : 0;
+  const fw = [Math.sin(LAT.psi), Math.cos(LAT.psi)], rt = [Math.cos(LAT.psi), -Math.sin(LAT.psi)];
+  [[1.42, -0.8], [1.42, 0.8], [-1.38, -0.8], [-1.38, 0.8]].forEach(([fx, rx], i) => {
+    const a = air ? 0 : k * Math.max(brake * (i < 2 ? 1 : 0.6), lat, i >= 2 ? hand : 0);
+    if (a < 0.08) { skidOn[i] = false; return; }
+    if (!skidOn[i]) { skidOn[i] = true; skidSeq++; }
+    SKIDS.push({ X: LAT.X + fw[0] * fx + rt[0] * rx, s: car.x + fw[1] * fx + rt[1] * rx, a, w: i, q: skidSeq * 4 + i });
+  });
+  if (SKIDS.length > 2400 || (SKIDS.length && SKIDS[0].s < car.x - 140)) SKIDS = SKIDS.filter(p => p.s > car.x - 140).slice(-2000);
+}
+function drawSkids(c, ppm, SX, SYs, sA, sB) {
+  c.lineCap = 'round'; c.lineWidth = Math.max(1, 0.24 * ppm);
+  for (let i = 1; i < SKIDS.length; i++) { const p = SKIDS[i]; let j = i - 1; while (j >= 0 && j >= i - 6 && SKIDS[j].q !== p.q) j--; if (j < 0 || SKIDS[j].q !== p.q) continue; const o = SKIDS[j];   // предыдущая точка того же колеса: 4 колеса пишут вперемешку
+    if (p.s < sA - 2 || p.s > sB + 2) continue; c.strokeStyle = `rgba(18,18,20,${0.55 * Math.min(p.a, o.a)})`; c.beginPath(); c.moveTo(SX(o.X), SYs(o.s)); c.lineTo(SX(p.X), SYs(p.s)); c.stroke(); }
+}
+// многоугольник в мире → на экран с обрезкой по ближней плоскости камеры: точка у самой плоскости проецируется
+// за край экрана, и стена дома, уходящая под камеру, превращалась в тёмный клин на полэкрана
+const NEAR = 1.5;
+function tiltPoly(P3) {
+  const C = TCAM, cam = P3.map(([X, s, z]) => { const dx = X - C.camX, dy = s - C.camS, dz = z - C.h; return [dx, dy * C.sin + dz * C.cos, dy * C.cos - dz * C.sin]; });
+  const out = [];
+  for (let i = 0; i < cam.length; i++) { const a = cam[i], b = cam[(i + 1) % cam.length], ina = a[2] >= NEAR, inb = b[2] >= NEAR;
+    if (ina) out.push(a);
+    if (ina !== inb) { const t = (NEAR - a[2]) / (b[2] - a[2]); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, NEAR]); } }
+  return out.length >= 3 ? out.map(([x, y, z]) => ({ x: C.W / 2 + x * C.f / z, y: C.Hc - y * C.f / z })) : null;
+}
 // плоское: старт и финиш, листья, трамплин, канистры, брызги, осколки, тени машин — рисуется в буфер сверху
 function flatExtras(c, W, H, ppm, s0, carSY, camX, sA, sB) {
   const SX = (X) => W / 2 + (X - camX) * ppm, SYs = (s) => carSY - (s - s0) * ppm;
+  drawSkids(c, ppm, SX, SYs, sA, sB);
   for (const sl of [6, TRACK_LEN]) { const y = SYs(sl); if (y > -20 && y < H + 20) { const RH = halfAt(sl); for (let i = 0; i < 12; i++) { c.fillStyle = i % 2 ? '#111' : '#fff'; c.fillRect(SX(cx(sl) - RH) + i * RH * 2 * ppm / 12, y - 0.3 * ppm, RH * 2 * ppm / 12 + 1, 0.6 * ppm); } } }
   for (let s = Math.floor(sA); s <= sB; s++) { const se = seasonAt(s), lk = lookAt(s); if (se > 1.5 || lk[lk[2] > 0.5 ? 1 : 0] >= 4) continue;   // листья на дороге только осенью
     for (let k = 0; k < 3; k++) { if (hash(s * 3.1 + k) > 0.55 * (1.5 - se)) continue; const X = cx(s) + (hash(s * 7.7 + k) - 0.5) * (halfAt(s) * 2 + 2), y = SYs(s + hash(s + k * 9));
@@ -38,14 +72,22 @@ function drawBox3D(c, X, s, z0, yaw, len, wid, hgt, col, roofFn, faceFn) {
     const nx = fx !== null ? fw[0] * fx : rt[0] * rx, ns = fx !== null ? fw[1] * fx : rt[1] * rx;
     const cxF = X + nx * (fx !== null ? len : wid) / 2, csF = s + ns * (fx !== null ? len : wid) / 2;
     if (nx * (C.camX - cxF) + ns * (C.camS - csF) <= 0) continue;
-    const pts = fx !== null ? [P(fx, -1, z0), P(fx, 1, z0), P(fx, 1, z0 + hgt), P(fx, -1, z0 + hgt)] : [P(1, rx, z0), P(-1, rx, z0), P(-1, rx, z0 + hgt), P(1, rx, z0 + hgt)];
-    if (pts.some(p => !p)) continue;
-    c.fillStyle = shade(col, br); c.beginPath(); pts.forEach(p => c.lineTo(p.x, p.y)); c.closePath(); c.fill();
-    if (faceFn) faceFn(name, pts);
+    const W3 = (fx2, rx2, z) => [X + fw[0] * fx2 * len / 2 + rt[0] * rx2 * wid / 2, s + fw[1] * fx2 * len / 2 + rt[1] * rx2 * wid / 2, z];
+    const p3 = fx !== null ? [W3(fx, -1, z0), W3(fx, 1, z0), W3(fx, 1, z0 + hgt), W3(fx, -1, z0 + hgt)] : [W3(1, rx, z0), W3(-1, rx, z0), W3(-1, rx, z0 + hgt), W3(1, rx, z0 + hgt)];
+    const pts = p3.map(q => tiltProj(q[0], q[1], q[2]));
+    if (pts.every(p => p && p.zc >= NEAR)) { c.fillStyle = shade(col, br); c.beginPath(); pts.forEach(p => c.lineTo(p.x, p.y)); c.closePath(); c.fill(); if (faceFn) faceFn(name, pts); }
+    else { const cp = tiltPoly(p3); if (cp) { c.fillStyle = shade(col, br); c.beginPath(); cp.forEach(p => c.lineTo(p.x, p.y)); c.closePath(); c.fill(); } }   // у камеры — обрезанная стена без мелких деталей
   }
-  const R = tiltProj(X, s, z0 + hgt), Ex = tiltProj(X + rt[0], s + rt[1], z0 + hgt), Ey = tiltProj(X - fw[0], s - fw[1], z0 + hgt);
-  if (!R || !Ex || !Ey) return;
-  c.setTransform(Ex.x - R.x, Ex.y - R.y, Ey.x - R.x, Ey.y - R.y, R.x, R.y); roofFn(c); c.setTransform(1, 0, 0, 1, 0, 0);
+  // крыша кусками по длине: в каждом куске своя раскладка от его центра, обрезка по точному контуру куска.
+  // Одна раскладка от центра длинного дома в перспективе врёт на концах, и крыша вылезала за стены огромной плитой
+  const zt = z0 + hgt, segN = Math.min(8, Math.max(1, Math.ceil(len / 6))), sl = len / segN;
+  for (let i = 0; i < segN; i++) { const o = -len / 2 + (i + 0.5) * sl, CX = X + fw[0] * o, CS = s + fw[1] * o;
+    const corn = [[sl / 2, -1], [sl / 2, 1], [-sl / 2, 1], [-sl / 2, -1]].map(([a, b]) => [CX + fw[0] * a + rt[0] * b * wid / 2, CS + fw[1] * a + rt[1] * b * wid / 2, zt]);
+    const poly = tiltPoly(corn); if (!poly) continue;
+    const R = tiltProj(CX, CS, zt), Ex = tiltProj(CX + rt[0], CS + rt[1], zt), Ey = tiltProj(CX - fw[0], CS - fw[1], zt);
+    c.save(); c.beginPath(); poly.forEach(p => c.lineTo(p.x, p.y)); c.closePath();
+    if (!R || !Ex || !Ey || R.zc < NEAR * 3) { c.fillStyle = shade(col, 1); c.fill(); c.restore(); continue; }   // у самой камеры — просто контур
+    c.clip(); c.setTransform(Ex.x - R.x, Ex.y - R.y, Ey.x - R.x, Ey.y - R.y, R.x, R.y); c.translate(0, o); roofFn(c); c.restore(); }
 }
 // плоскость на высоте z в локальных метрах машины (нос вверх)
 function planeAt(c, X, s, yaw, z, fn) {
@@ -211,9 +253,10 @@ function render3d(c, W, H) {
     for (const fl of tFlakes) { fl.y += (60 + v * 6 * fl.z) * dt * DPR; fl.x += (ENV.wind * 12 + Math.sin(GAME.t + fl.z * 9) * 10) * dt; if (fl.y > H) { fl.y = -5; fl.x = Math.random() * W; } if (fl.x > W) fl.x -= W; c.beginPath(); c.arc(fl.x, fl.y, (1 + fl.z * 1.8) * DPR, 0, 7); c.fill(); }
   } else tFlakes.length = Math.max(0, tFlakes.length - 5);
   if (ENV.weather === 'rain' && ENV.wInt > 0.05) {
-    while (tDrops.length < 200 * ENV.wInt) tDrops.push({ x: Math.random() * W, y: Math.random() * H, z: 0.4 + Math.random() * 0.8 });
-    c.strokeStyle = 'rgba(200,215,230,.5)'; c.lineWidth = DPR;
-    for (const dd of tDrops) { dd.y += (500 + v * 8) * dd.z * dt * DPR; if (dd.y > H) { dd.y = -10; dd.x = Math.random() * W; } c.beginPath(); c.moveTo(dd.x, dd.y); c.lineTo(dd.x + 2, dd.y + 14 * dd.z * DPR); c.stroke(); }
+    // дождь заметный на любом экране: число капель от площади, косые штрихи по ветру
+    const nD = Math.round(W * H / (DPR * DPR) * 0.0011 * ENV.wInt); while (tDrops.length < nD) tDrops.push({ x: Math.random() * W, y: Math.random() * H, z: 0.4 + Math.random() * 0.8 }); if (tDrops.length > nD) tDrops.length = nD;
+    c.strokeStyle = 'rgba(205,220,235,.55)'; c.lineWidth = 1.2 * DPR; const sl = (ENV.wind || 0) * 0.04 + 0.12; c.beginPath();
+    for (const dd of tDrops) { dd.y += (700 + v * 8) * dd.z * dt * DPR; dd.x += sl * (700 + v * 8) * dd.z * dt * DPR; if (dd.y > H) { dd.y = -20; dd.x = Math.random() * W; } if (dd.x > W) dd.x -= W; const L = 22 * dd.z * DPR; c.moveTo(dd.x, dd.y); c.lineTo(dd.x + sl * L, dd.y + L); } c.stroke();
   } else tDrops.length = Math.max(0, tDrops.length - 5);
   const fog = ENV.weather === 'fog' ? ENV.wInt : (ENV.weather === 'rain' || ENV.weather === 'snow') ? ENV.wInt * 0.3 : 0;
   if (fog > 0) { const g = c.createLinearGradient(0, 0, 0, H); const fc = L > 0.4 ? '225,230,235' : '50,55,65'; g.addColorStop(0, `rgba(${fc},${fog * 0.9})`); g.addColorStop(0.5, `rgba(${fc},${fog * 0.45})`); g.addColorStop(1, `rgba(${fc},${fog * 0.12})`); c.fillStyle = g; c.fillRect(0, 0, W, H); }

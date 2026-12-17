@@ -433,6 +433,7 @@ function update(dt) {
   const air = !car.contact[0] && !car.contact[1];
   GAME.skidLat = air ? 0 : lateral(dt, v, mu, steer);
   if (GAME.skidLat > 0.5 && v > 10) say('Занос!', 0.4);
+  emitSkids(dt, air);
   // подсказка: на переднем приводе застряли в грязи или снегу
   if (car.drive === 'fwd' && INP.gas && v < 3 && LOOSE_FWD[sf] && LOOSE_FWD[sf] < 0.7) { GAME.fwdStuck = (GAME.fwdStuck || 0) + dt; if (GAME.fwdStuck > 1.5 && !GAME.fwdSaid) { GAME.fwdSaid = true; say('Передний привод буксует: включи полный (ПРИВОД)', 2.6); } } else GAME.fwdStuck = 0;
   autoBox();
@@ -659,7 +660,7 @@ function topNight(c, W, H, x, y, ppm, L) {
   c.restore();
 }
 const _reset = resetGame;
-resetGame = function () { _reset(); GAME.polDmg = 0; GAME.cruise = false; cruiseBtn(); GAME.knock = {}; GAME.viol = 0; GAME.jumpWarn = {}; GAME.shoulderT = 0; GAME.fwdSaid = false; GAME.fwdStuck = 0; GAME.pitN = 0; LAT.X = laneX(car.x, 1, 1); LAT.psi = 0; LAT.steer = 0; LAT.vy = 0; LAT.r = 0; LAT.delta = 0; LAT.vxPrev = undefined; tLeaves = []; tSpray = []; tPuffs = []; traffic = []; ppmS = 0; };
+resetGame = function () { _reset(); SKIDS = []; skidOn = [false, false, false, false]; GAME.vPrev = undefined; GAME.polDmg = 0; GAME.cruise = false; cruiseBtn(); GAME.knock = {}; GAME.viol = 0; GAME.jumpWarn = {}; GAME.shoulderT = 0; GAME.fwdSaid = false; GAME.fwdStuck = 0; GAME.pitN = 0; LAT.X = laneX(car.x, 1, 1); LAT.psi = 0; LAT.steer = 0; LAT.vy = 0; LAT.r = 0; LAT.delta = 0; LAT.vxPrev = undefined; tLeaves = []; tSpray = []; tPuffs = []; traffic = []; ppmS = 0; };
 bindKeys({ ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'hand' },
   { Digit1: 'drive', Digit2: 'drive', KeyF: 'drive', KeyM: 'mute', KeyR: 'restart', KeyC: 'cam', KeyK: 'cruise' });
 // ===== HUD: стеклянные чипы сверху, круглый прибор внизу между педалями =====

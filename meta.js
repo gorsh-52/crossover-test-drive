@@ -93,8 +93,10 @@ let FXS = 7; const fxRnd = () => { FXS = (FXS * 16807) % 2147483647; return FXS 
 const SPEEDL = Array.from({ length: 18 }, () => ({ x: fxRnd(), y: fxRnd(), l: 0.06 + fxRnd() * 0.1 }));
 function drawFeedback(c, W, H) {
   const hu = GAME.hurt || 0; if (hu > 0.02) { const g = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75); g.addColorStop(0, 'rgba(255,30,20,0)'); g.addColorStop(1, `rgba(255,30,20,${Math.min(0.55, hu * 0.6)})`); c.fillStyle = g; c.fillRect(0, 0, W, H); }
-  const k = kmh(); if (GAME.running && k > 105) { const a = clamp((k - 105) / 60, 0, 0.5); c.strokeStyle = `rgba(255,255,255,${a})`; c.lineWidth = Math.max(1, W / 400);
-    for (const s of SPEEDL) { s.y += (0.02 + k / 4000); if (s.y > 1.1) { s.y = -0.1; s.x = fxRnd(); } const x = s.x < 0.5 ? s.x * 0.22 * W : W - (1 - s.x) * 0.22 * W; c.beginPath(); c.moveTo(x, s.y * H); c.lineTo(x, (s.y + s.l) * H); c.stroke(); } }
+  // линии скорости: короткие штрихи с затуханием у самых краёв экрана, едва заметные; сплошные белые столбы выглядели как поломка картинки
+  const k = kmh(); if (GAME.running && k > 120) { const a = clamp((k - 120) / 80, 0, 0.22); c.lineWidth = Math.max(1, W / 700); c.lineCap = 'round';
+    for (const s of SPEEDL) { s.y += (0.03 + k / 3000); if (s.y > 1.1) { s.y = -0.1; s.x = fxRnd(); } const x = s.x < 0.5 ? s.x * 0.12 * W : W - (1 - s.x) * 0.12 * W, y0 = s.y * H, y1 = y0 + s.l * 0.5 * H;
+      const g = c.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, `rgba(255,255,255,${a})`); c.strokeStyle = g; c.beginPath(); c.moveTo(x, y0); c.lineTo(x, y1); c.stroke(); } }
 }
 // подключение к игре
 {
