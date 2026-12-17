@@ -27,7 +27,7 @@ window.__T = {
     const lanes = halfAt(car.x) > LANE * 1.6 ? [0, 1] : [0];
     let best = lanes[0], bestGap = -1;
     for (const ln of lanes) { let gap = 999; for (const t of traffic) { if (t.dir < 0 && !t.crashed) continue; const tl = clamp(t.lp + (t.xOff || 0) / LANE, 0, 1); if (Math.abs(tl - ln) < 0.6 && t.s > car.x - 3) gap = Math.min(gap, t.s - car.x); } if (gap > bestGap + 5) { bestGap = gap; best = ln; } }
-    if (bestGap < 25 && k > 25) { INP.gas = false; INP.brake = true; }
+    if ((bestGap < 25 && k > 25) || bestGap < 6 + speed(car) * 0.8) { INP.gas = false; INP.brake = bestGap < 4 + speed(car) * 0.6; }   // впритык к медленной машине не упираемся: сбрасываем газ, ближе тормозим
     const tx = laneXc(car.x + 12, 1, best), err = tx - LAT.X - Math.sin(LAT.psi) * 10;
     INP.right = err > 0.4; INP.left = err < -0.4;
   },
@@ -45,7 +45,7 @@ window.__T = {
     if (car.rpm > 9100) this.fail('обороты ' + car.rpm.toFixed(0));
     if (car.y - ground(car.x) < 0.2) this.fail('кузов под землёй');
     if (Math.abs(car.om) > 6) this.fail('кувырок без остановки, om=' + car.om.toFixed(1));
-    if (typeof TILT !== 'undefined' && TILT.on && TILT.nObj) {
+    if (typeof TILT !== 'undefined' && TILT.nObj) {
       if (TILT.minZ < 3) this.fail('объект ближе 3 м к камере: ' + TILT.minZ.toFixed(1));
       if (TILT.maxPx > H * 0.55) this.fail('объект на экране ' + TILT.maxPx.toFixed(0) + ' px при высоте ' + H);
     }
