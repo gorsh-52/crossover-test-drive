@@ -27,7 +27,9 @@ window.__T = {
     const lanes = halfAt(car.x) > LANE * 1.6 ? [0, 1] : [0];
     let best = lanes[0], bestGap = -1;
     for (const ln of lanes) { let gap = 999; for (const t of traffic) { if (t.dir < 0 && !t.crashed) continue; const tl = clamp(t.lp + (t.xOff || 0) / LANE, 0, 1); if (Math.abs(tl - ln) < 0.6 && t.s > car.x - 3) gap = Math.min(gap, t.s - car.x); } if (gap > bestGap + 5) { bestGap = gap; best = ln; } }
-    if ((bestGap < 25 && k > 25) || bestGap < 6 + speed(car) * 0.8) { INP.gas = false; INP.brake = bestGap < 4 + speed(car) * 0.6; }   // впритык к медленной машине не упираемся: сбрасываем газ, ближе тормозим
+    const stopD = speed(car) ** 2 / (2 * 9.81 * Math.max(0.25, SURF[ENVT.surface(car.x)].mu) * 0.75) + 8;   // тормозной путь по сцеплению: на мокром тормозим раньше
+    if (bestGap < Math.max(25, stopD) && k > 25) { INP.gas = false; INP.brake = true; }
+    else if (bestGap < 6 + speed(car) * 0.8) { INP.gas = false; INP.brake = bestGap < 4 + speed(car) * 0.6; }   // впритык к медленной машине не упираемся: сбрасываем газ, ближе тормозим
     const tx = laneXc(car.x + 12, 1, best), err = tx - LAT.X - Math.sin(LAT.psi) * 10;
     INP.right = err > 0.4; INP.left = err < -0.4;
   },
