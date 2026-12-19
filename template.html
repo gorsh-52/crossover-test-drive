@@ -56,8 +56,8 @@ html,body{position:fixed;inset:0;overscroll-behavior:none}
   <div style="display:flex;gap:1.2vh;flex-wrap:wrap;justify-content:center"><button class="small" id="trkMode"></button><button class="small" id="trkNew">Другая трасса</button></div>
   <div style="display:flex;gap:1.2vh;flex-wrap:wrap;justify-content:center"><button class="small" id="trkDaily">Трасса дня</button><button class="small" id="trkDiff">Сложность</button></div>
   <p class="hint" id="trkBest"></p>
-  <p class="hint">Трасса 3 км от осени к зиме собирается заново: асфальт, грязь, броды, деревни, город, пост ДПС, камеры и полиция. Бензин тратится быстрее на высоких оборотах, канистры на трассе. Разбитая машина, пустой бак или 5 с перекрута — сход.<br>{{HINT}}</p>
-  <button class="small" onclick="goFull()">Во весь экран</button>
+  <p class="hint">Трасса 3 км через четыре сезона собирается заново: асфальт, грязь, броды, деревни, город, пост ДПС, камеры и полиция. Бензин тратится быстрее на высоких оборотах, канистры на трассе. Разбитая машина, пустой бак или 5 с перекрута — сход.<br>{{HINT}}</p>
+  <div style="display:flex;gap:1.2vh;flex-wrap:wrap;justify-content:center"><button class="small" id="sndBtn" onclick="TAP.mute()"></button><button class="small" id="trkBtn" onclick="setTrkMode()"></button><button class="small" onclick="goFull()">Во весь экран</button></div>
 </div>
 <div class="ov" id="finish" style="display:none">
   <h1 id="finTitle">Финиш</h1>
@@ -72,5 +72,6 @@ const ASSETS = {{ASSETS}};
 {{CORE}}
 {{VIEWJS}}
 </script>
+<script>{{GLJS}}</script>
 </body>
 </html>

@@ -18,6 +18,8 @@ function buildObjects(r) {
           out.push({ t: 'fence', s: s + w / 2, d: side * (half + 4.6), w: w + gap * 0.8, seed: r() });
           s += w + gap;
         }
+        // фонари на столбах вдоль одной стороны деревни: ночью деревня была чёрной (жалоба 18.12), теперь пятна света на дороге каждые ~55 м
+        if (side === 1) for (let s = st.from + 18 + hash(st.from) * 10, k = 0; s < st.to - 10; k++, s += 50 + hash(st.from + k * 7.3) * 12) out.push({ t: 'lamp', s, d: side * (halfAt(s) + 2.0), seed: hash(s), wood: true });   /* свой hash, а не r(): иначе сдвинулась бы вся застройка */
       } else if (st.type === 'town') {
         for (let s = st.from + 22; s < st.to - 20;) {
           const half = halfAt(s), k = r(); let o;
@@ -52,12 +54,17 @@ function drawObjectsFlat(c, W, H, ppm, s0, carSY, camX, sA, sB) {
   const SX = (X) => W / 2 + (X - camX) * ppm, SYs = (s) => carSY - (s - s0) * ppm;
   // тротуары в городе: серая полоса с бордюром по обе стороны
   for (const st of TRACK.settlements) { if (st.type !== 'town' || st.to < sA || st.from > sB) continue;
-    for (let s = Math.max(sA, st.from); s < Math.min(sB, st.to); s += 0.8) { const y = SYs(s), RH = halfAt(s), c0 = cx(s);
-      for (const sd of [-1, 1]) { c.fillStyle = '#9a9a96'; const x0 = SX(c0 + sd * (RH + 0.3)), x1 = SX(c0 + sd * (RH + 3.4)); c.fillRect(Math.min(x0, x1), y - 0.45 * ppm, Math.abs(x1 - x0), 0.9 * ppm);
-        c.fillStyle = '#d8d8d2'; c.fillRect(Math.min(x0, x0 + sd * 0.15 * ppm), y - 0.45 * ppm, 0.15 * ppm, 0.9 * ppm); } } }
+    // контуром вдоль дороги, а не прямоугольниками по строкам (лесенка на изгибах); в начале и конце города тротуар сужается на 8 м,
+    // а не обрывается блоком (осмотр кадров 18.12)
+    const a = Math.max(sA, st.from), b = Math.min(sB, st.to), ss = []; for (let s = a; s < b; s += 0.8) ss.push(s); ss.push(b); if (ss.length < 2) continue;
+    const wK = (s) => sstep((s - st.from) / 8) * sstep((st.to - s) / 8);
+    for (const sd of [-1, 1]) { const inn = (s) => cx(s) + sd * (halfAt(s) + 0.3), out = (s) => cx(s) + sd * (halfAt(s) + 0.3 + 3.1 * wK(s));
+      c.fillStyle = '#9a9a96'; c.beginPath(); for (const s of ss) c.lineTo(SX(inn(s)), SYs(s)); for (let i = ss.length - 1; i >= 0; i--) c.lineTo(SX(out(ss[i])), SYs(ss[i])); c.closePath(); c.fill();
+      c.strokeStyle = '#d8d8d2'; c.lineWidth = 0.15 * ppm; c.beginPath(); for (const s of ss) { if (wK(s) < 0.15) continue; c.lineTo(SX(inn(s) + sd * 0.07), SYs(s)); } c.stroke(); } }
   for (const o of objsIn(sA, sB)) {
     const x = SX(objX(o)), y = SYs(o.s), yaw = objYaw(o);
     c.save(); c.translate(x, y); c.rotate(yaw);
+    if (TILT.glGround && (o.t === 'fence' || o.t === 'cone' || o.h)) { c.restore(); continue; }   // в 3D заборы, конусы и тени домов — объёмные
     if (o.t === 'fence') { c.strokeStyle = '#6a4a2a'; c.lineWidth = Math.max(1, 0.12 * ppm); c.beginPath(); c.moveTo(0, -o.w / 2 * ppm); c.lineTo(0, o.w / 2 * ppm); c.stroke();
       c.fillStyle = '#4a3220'; for (let k = -o.w / 2; k <= o.w / 2; k += 2) c.fillRect(-0.12 * ppm, k * ppm, 0.24 * ppm, 0.24 * ppm); }
     else if (o.t === 'garden') { const se = seasonAt(o.s); c.fillStyle = se >= 1.6 ? '#e6ecf0' : '#6a4e30'; c.fillRect(-o.l / 2 * ppm, -o.w / 2 * ppm, o.l * ppm, o.w * ppm);

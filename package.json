@@ -1,0 +1,14 @@
+{
+  "name": "crossover-test-drive",
+  "private": true,
+  "scripts": {
+    "test:unit": "node --test tests/unit/*.test.js",
+    "test:pw": "playwright test",
+    "test": "node --test tests/unit/*.test.js && playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "three": "0.187.0",
+    "esbuild": "^0.24.0"
+  }
+}

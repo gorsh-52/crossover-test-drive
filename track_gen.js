@@ -36,12 +36,13 @@ function generateTrack(seed) {
     if (!seg || settl.some(st => a + 50 > st.from - 30 && a < st.to + 30)) continue;
     const i = layout.indexOf(seg); layout.splice(i, 1, [seg[0], a, 'asphalt'], [a, a + 50, 'ice'], [a + 50, seg[1], 'asphalt']); break; }
   // канистры примерно каждые 600 м, не в броде и не на трамплине
-  const cans = []; for (let cs = 600; cs < TRACK_LEN - 150; cs += R(520, 680)) {
+  // канистры через 600–650 м от предыдущей (FR-32); у брода и трамплина сдвигаем дальше, следующая считается от сдвинутой
+  const cans = []; for (let cs = 600; cs < TRACK_LEN - 150; cs = cans[cans.length - 1][0] + R(600, 650)) {
     let p = Math.round(cs); while (fords.some(f => p > f.from - 40 && p < f.to + 40) || jumps.some(j => p > j.at - 20 && p < j.at + j.len + 20)) p += 30;
     const wide = layout.some(q => p >= q[0] && p < q[1] && (q[2] === 'asphalt' || q[2] === 'ice'));
     cans.push([p, pick(wide ? [1.75, -1.75, 5.2, -5.2] : [1.75, -1.75])]); }
   LAYOUT = layout; FORDS = fords; ZONES = zones; CANS = cans;
-  TRACK = { seed, hill: [R(2.2, 3.8), R(70, 110), R(0, 6), R(1, 2), R(25, 40), R(0, 6), R(0.2, 0.5), R(9, 14), R(0, 6)],
+  TRACK = { seed, hill: [R(2.2, 3.8), R(70, 110), R(0, 6), R(0.8, 1.6), R(25, 40), R(0, 6), R(0.1, 0.22), R(9, 14), R(0, 6)],   // короткие волны ниже: на 100 км/ч гребень не больше 0,5g, сверху холмов не видно и подпрыгивание казалось случайным
     curve: [R(10, 20), R(120, 190), R(0, 6), R(4, 9), R(45, 75), R(0, 6)], jumps, settlements: settl, objects: [], noiseOff: R(0, 500) };
   if (typeof buildObjects === 'function') TRACK.objects = buildObjects(r);
   return TRACK;

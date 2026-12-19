@@ -5,7 +5,7 @@ let LAYOUT = [[0, 700, 'asphalt'], [700, 850, 'gravel'], [850, 900, 'mud'], [900
   [2400, 2450, 'ice'], [2450, TRACK_LEN + 300, 'asphalt']];
 // броды: небольшие речки 10–12 м; глубина в середине до 0,6 м
 let FORDS = [{ from: 1219, to: 1231, dip: 0.8 }, { from: 1785, to: 1795, dip: 0.66 }];
-const FORD_BANK = 7;                                     // пологие берега по 7 м с каждой стороны воды: брод проходим на любой скорости, но мотор глохнет
+const FORD_BANK = 16;                                    // пологие берега по 16 м: на гребне берега v²·кривизна < 0,6g до 120 км/ч, машину не выбрасывает; мотор глохнет, если въехать быстрее 20 км/ч
 const fordDipAt = (x) => FORDS.find(f => x > f.from - FORD_BANK && x < f.to + FORD_BANK);
 const fordAt = (x) => FORDS.find(f => x > f.from && x < f.to);
 const nearFord = (x, m) => FORDS.some(f => x > f.from - m && x < f.to + m);
@@ -20,10 +20,11 @@ function setSeasons(start) { STG = [0, 1, 2, 3].map(k => YEAR[(start + k) % YEAR
 const COLORS = [['Белый', '#eeeeea'], ['Белый металлик', '#e3e6e6'], ['Серебристый', '#b4b8bc'], ['Серый металлик', '#6b6e6c'],
   ['Графитовый перламутр', '#4a4d51'], ['Чёрный металлик', '#151618'], ['Тёмно-синий', '#1e3550'], ['Ярко-синий', '#2b5ea6'],
   ['Тёмно-красный', '#6d1a23'], ['Тёмно-зелёный', '#3a4a3c'], ['Золотистый', '#a88d5e'], ['Коричневый', '#5a4636']];
-const DAY_SECONDS = 180;          // сутки за 3 минуты: в прототипе цикл сжат, по спеке 6 минут
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const mix = (a, b, t) => a + (b - a) * t;
+// плавный переход 0→1 без излома на краях: линейный clamp ломал поворот дороги и профиль земли на въезде в посёлок
+const sstep = (t) => { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 function stagePos(x) { for (let i = 1; i < SEASONS.length; i++) if (x <= SEASONS[i][0]) { const [x0, s0] = SEASONS[i - 1], [x1, s1] = SEASONS[i]; return s0 + (s1 - s0) * (x - x0) / (x1 - x0); } return 3; }
 // холод в точке трассы: 0 тепло, 1 слякоть, от 1.6 снег, 3 зима
@@ -35,17 +36,26 @@ const seasonName = (x) => LOOK_NAME[STG[Math.min(3, Math.round(stagePos(x)))]];
 // рельеф: холмы, гребень для прыжка, ложбина брода
 // параметры трассы: по умолчанию прежняя трасса, генератор (track_gen.js) их заменяет
 let TRACK = { seed: 0, hill: [3.2, 85, 0, 1.6, 31, 1, 0.4, 11, 0], jumps: [{ at: 600, len: 60, h: 1.4 }], settlements: [], objects: [], noiseOff: 0 };
-const flatK = (x) => { let k = 1; for (const st of TRACK.settlements) { const e = Math.min(x - st.from + 40, st.to + 40 - x) / 40; if (e > 0) k = Math.min(k, mix(1, st.flat, clamp(e, 0, 1))); } return k; };
+const flatK = (x) => { let k = 1; for (const st of TRACK.settlements) { const e = sstep((x - st.from + 80) / 80) * sstep((st.to + 80 - x) / 80); if (e > 0) k *= mix(1, st.flat, e); } return k; };   // произведение плавных рамп: у коротких посёлков (пост ДПС) min давал излом посередине
+// трамплин: высота насыпи над землёй; в 3D насыпь видна, остальной рельеф (холмы, русло брода) — нет
+function jumpH(x) { let h = 0; for (const j of TRACK.jumps) if (x > j.at && x < j.at + j.len) h += j.h * Math.sin(Math.PI * (x - j.at) / j.len) ** 2; return h; }
+const jumpSlope = (x) => (jumpH(x + 0.15) - jumpH(x - 0.15)) / 0.3;
+// у брода земля плавно (100 м) выравнивается к уровню в его середине: брод не стоит на склоне, вода есть всегда, холм не добавляет перегиба на берегу
 function hRaw(x) {
+  let h = hHills(x);
+  for (const f of FORDS) { const c = (f.from + f.to) / 2, half = (f.to - f.from) / 2 + FORD_BANK, d = Math.abs(x - c); if (d < half + 100) h = mix(h, hHills(c), 1 - sstep((d - half) / 100)); }
+  return h;
+}
+function hHills(x) {
   if (x < 40) return 0;
-  const k = Math.min(1, (x - 40) / 120) * flatK(x), H = TRACK.hill;
+  const k = sstep((x - 40) / 120) * flatK(x), H = TRACK.hill;
   let h = k * (H[0] * Math.sin(x / H[1] + H[2]) + H[3] * Math.sin(x / H[4] + H[5]) + H[6] * Math.sin(x / H[7] + H[8]));
-  for (const j of TRACK.jumps) if (x > j.at && x < j.at + j.len) h += j.h * Math.sin(Math.PI * (x - j.at) / j.len) ** 2;   // гребень трамплина
+  h += jumpH(x);   // гребень трамплина
   return h;
 }
 function ground(x) {
   let h = hRaw(x);
-  // русло без изломов: косинус от берега до берега, самый крутой склон около 8°
+  // русло без изломов: косинус от берега до берега; берега по 16 м, на гребне берега на 100 км/ч меньше 0,8g вместе с холмом
   const f = fordDipAt(x); if (f) { const w = f.to - f.from + 2 * FORD_BANK, t = (x - f.from + FORD_BANK) / w; h -= f.dip * (1 - Math.cos(2 * Math.PI * t)) / 2; }
   return h;
 }
@@ -63,30 +73,57 @@ const ENVF = { ground, slope, surface: surfaceAt, water: waterDepth };
 
 // ---------- погода и сутки ----------
 const ENV = { tod: 15.0, weather: 'clear', wInt: 0, wTarget: 0, next: 20, wet: 0, wind: 1.2, flash: 0 };
-const W_NAME = { clear: 'ясно', cloudy: 'облачно', rain: 'дождь', fog: 'туман', snow: 'снегопад' };
+const W_NAME = { clear: 'ясно', cloudy: 'облачно', rain: 'дождь', fog: 'туман', snow: 'снегопад', storm: 'гроза' };
 function pickWeather(season) {
-  const opts = season >= 1.6 ? ['clear', 'cloudy', 'snow', 'snow', 'fog'] : ['clear', 'cloudy', 'rain', 'rain', 'fog'];
+  const opts = season >= 1.6 ? ['clear', 'clear', 'clear', 'cloudy', 'cloudy', 'snow', 'snow', 'fog'] : ['clear', 'clear', 'clear', 'cloudy', 'cloudy', 'rain', 'rain', 'fog', 'storm'];
   let w; do { w = opts[Math.floor(Math.random() * opts.length)]; } while (w === ENV.weather);
   return w;
 }
+// Время суток — четыре узнаваемые фазы: утро, день, вечер, ночь. Внутри фазы часы идут медленно (12 мин игрового времени за минуту)
+// и не выходят за её границу. За заезд фаза меняется на следующую один раз, где-то на 40–65% трассы, плавно за 45 с (за 25 с ночь сменялась рассветом слишком резко, осмотр кадров 18.12).
+const PHASES = [{ name: 'утро', tod: 6.9, end: 7.7 }, { name: 'день', tod: 12.3, end: 13.5 }, { name: 'вечер', tod: 17.1, end: 17.8 }, { name: 'ночь', tod: 0.3, end: 1.4 }];
+const PHASE_SHIFT_S = 45, PHASE_DRIFT = 0.2 / 60;
+const todDist = (a, b) => ((b - a) % 24 + 24) % 24;                    // сколько часов вперёд от a до b
+function phaseOfTod(t) { let best = 0, bd = 99; PHASES.forEach((p, i) => { const d = Math.min(todDist(t, p.tod), todDist(p.tod, t)); if (d < bd) { bd = d; best = i; } }); return best; }
+function phaseName() { const s = ENV.shift; return PHASES[s && s.t > PHASE_SHIFT_S / 2 ? s.to : phaseOfTod(ENV.tod)].name; }
+// Погода: в начале заезда своя, меняется не чаще раза в 1,5–2,5 минуты. Старая погода плавно уходит, потом приходит новая.
+function startEnv(seasonStart) {
+  const p = Math.floor(Math.random() * 4); ENV.tod = PHASES[p].tod; ENV.shift = null; ENV.shifted = false; ENV.shiftAt = TRACK_LEN * (0.4 + 0.25 * Math.random());
+  ENV.weather = 'none'; ENV.weather = pickWeather(seasonStart); ENV.pending = null; ENV.wInt = ENV.weather === 'clear' ? 0 : 1; ENV.next = 90 + Math.random() * 60; ENV.wet = ENV.weather === 'rain' ? 1 : 0;
+}
+// осадки: доля снега по сезону в 50 м впереди (куда смотрит игрок), переход дождь → мокрый снег → снег плавный; гроза — ливень с молниями
+const isPrecip = () => ENV.weather === 'rain' || ENV.weather === 'snow' || ENV.weather === 'storm';
+const rainAmt = () => isPrecip() ? ENV.wInt * (1 - (ENV.snowK || 0)) * (ENV.weather === 'storm' ? 1.4 : 1) : 0;
+const snowAmt = () => isPrecip() ? ENV.wInt * (ENV.snowK || 0) : 0;
 function stepEnv(dt, carX) {
-  ENV.tod = (ENV.tod + dt * 24 / DAY_SECONDS) % 24;
+  if (ENV.shift) { const s = ENV.shift; s.t += dt; const k = Math.min(1, s.t / PHASE_SHIFT_S), e = k * k * (3 - 2 * k); ENV.tod = (s.from + s.d * e) % 24; if (k >= 1) ENV.shift = null; }
+  else if (!ENV.shifted && ENV.shiftAt && carX >= ENV.shiftAt) { const to = (phaseOfTod(ENV.tod) + 1) % 4; ENV.shifted = true; ENV.shift = { t: 0, from: ENV.tod, d: todDist(ENV.tod, PHASES[to].tod), to }; }
+  else { const P = PHASES[phaseOfTod(ENV.tod)]; if (todDist(ENV.tod, P.end) < 12) ENV.tod = (ENV.tod + Math.min(dt * PHASE_DRIFT, todDist(ENV.tod, P.end))) % 24; }
   const season = seasonAt(carX);
   ENV.next -= dt;
   // снег в осени и дождь зимой превращаются при переходе сезона
-  if (ENV.weather === 'rain' && season >= 1.6) ENV.weather = 'snow';
-  if (ENV.weather === 'snow' && season < 1.4) ENV.weather = 'rain';
-  if (ENV.next <= 0) { ENV.weather = pickWeather(season); ENV.next = 25 + Math.random() * 20; ENV.wInt = 0; }
-  const target = ENV.weather === 'clear' ? 0 : 1;
-  ENV.wInt += (target - ENV.wInt) * Math.min(1, dt / 4);
-  if (ENV.weather === 'rain') ENV.wet = Math.min(1, ENV.wet + dt * 0.2 * ENV.wInt);   // асфальт намокает за 2–4 с, иначе панель долго пишет «сухой» под дождём else ENV.wet = Math.max(0, ENV.wet - dt * 0.02);
+  ENV.snowK = sstep((seasonAt(carX + 50) - 1.35) / 0.3);
+  if (ENV.weather === 'rain' && ENV.snowK > 0.6) ENV.weather = 'snow';
+  if (ENV.weather === 'snow' && ENV.snowK < 0.4) ENV.weather = 'rain';
+  if (ENV.weather === 'storm' && ENV.snowK > 0.6) ENV.weather = 'snow';
+  // молнии: раз в 6–15 с вспышка 0,2 с, гром через 1–3 с
+  if (ENV.weather === 'storm' && ENV.wInt > 0.6) { ENV.boltIn = (ENV.boltIn ?? 4) - dt; if (ENV.boltIn <= 0) { ENV.boltIn = 6 + Math.random() * 9; ENV.bolt = 1; ENV.thunderIn = 1 + Math.random() * 2; ENV.boltX = Math.random(); } }
+  if (ENV.bolt > 0) ENV.bolt = Math.max(0, ENV.bolt - dt * 4);
+  if (ENV.thunderIn > 0) { ENV.thunderIn -= dt; if (ENV.thunderIn <= 0 && AUDIO.thunder) AUDIO.thunder(0.6 + Math.random() * 0.4); }
+  if (ENV.next <= 0 && !ENV.pending) ENV.pending = pickWeather(season);
+  const target = ENV.pending ? 0 : ENV.weather === 'clear' ? 0 : 1;
+  ENV.wInt += (target - ENV.wInt) * Math.min(1, dt / (target < ENV.wInt ? 10 : 20));   // старая уходит ~10 с, новая приходит ~20 с (было 5 с — резко)
+  // отсчёт до следующей смены идёт от момента, когда новая погода пришла, а не от начала затухания старой
+  if (ENV.pending && ENV.wInt < 0.03) { ENV.weather = ENV.pending; ENV.pending = null; ENV.next = 90 + Math.random() * 60; }
+  // асфальт намокает за 2–4 с, после дождя сохнет примерно за минуту
+  if (rainAmt() > 0.05) ENV.wet = Math.min(1, ENV.wet + dt * 0.2 * rainAmt()); else ENV.wet = Math.max(0, ENV.wet - dt * 0.018);
   ENV.wind = 1.2 + Math.sin(performance.now() / 7000) * 0.8;
 }
 const sunElev = () => Math.sin((ENV.tod - 6) / 12 * Math.PI);           // >0 день
 function daylight() {
   const e = sunElev();
   let L = clamp((e + 0.12) / 0.45, 0, 1);
-  const over = (ENV.weather === 'cloudy' || ENV.weather === 'rain' || ENV.weather === 'snow' || ENV.weather === 'fog') ? ENV.wInt : 0;
+  const over = (ENV.weather === 'cloudy' || isPrecip() || ENV.weather === 'fog') ? ENV.wInt * (ENV.weather === 'storm' ? 1.25 : 1) : 0;
   return clamp(L * (1 - 0.35 * over), 0.24, 1);
 }
 const clock = () => { const h = Math.floor(ENV.tod), m = Math.floor((ENV.tod - h) * 60); return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m; };
@@ -94,7 +131,7 @@ const clock = () => { const h = Math.floor(ENV.tod), m = Math.floor((ENV.tod - h
 // ---------- игра ----------
 const GAME = { running: false, done: false, t: 0, pen: 0, cams: {}, msg: '', msgT: 0, dirt: 0, snowRoof: 0, inWater: false, color: null, muted: false,
   fuel: 60, dmg: 0, overT: 0, lost: false, reason: '', cans: {}, emptyT: 0, skid: 0, suspPrev: [0.25, 0.25], thumpCd: 0, lowFuelSaid: false,
-  zones: { front: 0, rear: 0, left: 0, right: 0, roof: 0, under: 0 }, lightsF: 2, lightsR: 2, debris: [], flat: null, heat: 0, leak: false, suspBroken: false, camWarn: {}, police: { state: 'idle', x: 0, v: 0, t: 0, zone: null, X: 0 } };
+  zones: { front: 0, rear: 0, left: 0, right: 0, roof: 0, under: 0 }, dents: [], parts: {}, posts: {}, lightsF: 2, lightsR: 2, debris: [], flat: null, heat: 0, leak: false, suspBroken: false, camWarn: {}, police: { state: 'idle', x: 0, v: 0, t: 0, zone: null, X: 0 } };
 // канистры: дистанция и смещение от центра дороги (для вида сверху)
 let CANS = [[650, 5.2], [1300, -1.75], [1900, 1.75], [2500, -5.2]];
 const CAN_FUEL = 30;
@@ -109,8 +146,8 @@ const kmh = () => speed(car) * 3.6;
 function resetGame() {
   car = makeCar(4, ground);
   Object.assign(GAME, { running: false, done: false, t: 0, pen: 0, cams: {}, msg: '', msgT: 0, dirt: 0, snowRoof: 0, inWater: false,
-    fuel: 60, dmg: 0, overT: 0, lost: false, reason: '', cans: {}, emptyT: 0, skid: 0, suspPrev: [0.25, 0.25], thumpCd: 0, lowFuelSaid: false, flipT: 0, smoke: [], hitPk: null, hitT: 0, zones: { front: 0, rear: 0, left: 0, right: 0, roof: 0, under: 0 }, lightsF: 2, lightsR: 2, debris: [], flat: null, heat: 0, leak: false, suspBroken: false, camWarn: {}, police: { state: 'idle', x: 0, v: 0, t: 0, zone: null, X: 0 } });
-  ENV.tod = 15.0; ENV.weather = 'clear'; ENV.wInt = 0; ENV.next = 18; ENV.wet = 0;
+    dents: [], parts: {}, posts: {}, fuel: 60, dmg: 0, overT: 0, lost: false, reason: '', cans: {}, emptyT: 0, skid: 0, suspPrev: [0.25, 0.25], thumpCd: 0, lowFuelSaid: false, flipT: 0, smoke: [], hitPk: null, hitT: 0, zones: { front: 0, rear: 0, left: 0, right: 0, roof: 0, under: 0 }, lightsF: 2, lightsR: 2, debris: [], flat: null, heat: 0, leak: false, suspBroken: false, camWarn: {}, police: { state: 'idle', x: 0, v: 0, t: 0, zone: null, X: 0 } });
+  startEnv(seasonAt(0));
 }
 function stepGame(dt, inp) {
   if (!GAME.running || GAME.done) return;
@@ -128,14 +165,15 @@ function stepGame(dt, inp) {
   const s = surfaceAt(car.x), season = seasonAt(car.x), k = kmh();
   // брод: заглохли, если въехали быстрее 20 км/ч
   const depth = waterDepth(car.x);
-  if (depth > 0.2 && !GAME.inWater) { GAME.inWater = true; if (k > 20) { car.stall = 5; if (GAME.st) GAME.st.stall++; say('Заглохли в броде: 5 с на запуск', 2.6); AUDIO.splash(1); } else AUDIO.splash(0.4); }
+  if (depth > 0.2 && !GAME.inWater) { GAME.inWater = true; if (k > 35) { car.stall = 3; if (GAME.st) GAME.st.stall++; say('Заглохли в броде: 3 с на запуск', 2.2);   /* порог 35 км/ч и 3 с (жалоба 18.12: глох в каждом броде) */ AUDIO.splash(1); } else AUDIO.splash(0.4); }
   if (depth < 0.05) GAME.inWater = false;
   if (car.stall > 0 && car.stall - dt <= 0) say('Двигатель запущен', 1);
   // грязь на кузове копится в грязи, смывается в броде
   if (s === 'mud' || s === 'deep') GAME.dirt = Math.min(1, GAME.dirt + dt * (0.12 + speed(car) * 0.02));
-  if (s === 'gravel' && ENV.wet > 0.3) GAME.dirt = Math.min(1, GAME.dirt + dt * 0.02);
+  if (s === 'gravel') GAME.dirt = Math.min(1, GAME.dirt + dt * (ENV.wet > 0.3 ? 0.02 : 0.004) * Math.min(1, speed(car) / 15));   // сухой грунт пылит слабее
+  if ((s === 'packed' || s === 'deepsnow') && speed(car) > 8) GAME.dirt = Math.min(0.6, GAME.dirt + dt * 0.006);   // снежная слякоть
   if (depth > 0.15) GAME.dirt = Math.max(0, GAME.dirt - dt * 0.5);
-  if (ENV.weather === 'rain') GAME.dirt = Math.max(0, GAME.dirt - dt * 0.004 * ENV.wInt);
+  if (rainAmt() > 0) GAME.dirt = Math.max(0, GAME.dirt - dt * 0.004 * rainAmt());
   // снег на крыше: растёт в снегопад на зимних участках, тает в тепле
   if (season >= 1.6) GAME.snowRoof = Math.min(1, GAME.snowRoof + dt * (0.008 + (ENV.weather === 'snow' ? 0.05 * ENV.wInt : 0)));
   else GAME.snowRoof = Math.max(0, GAME.snowRoof - dt * 0.03);
@@ -196,6 +234,7 @@ function addDamage(x, why, zone = 'under', at) {
   GAME.dmg = Math.min(1, GAME.dmg + x * DMG_TOTAL_K * DIFFK.dmg);
   GAME.zones[zone] = Math.min(1, GAME.zones[zone] + x * 2.2);
   if (zone === 'front' || zone === 'rear') GAME.zones.under = Math.min(1, GAME.zones.under + x * 0.4);
+  if (typeof addDent === 'function') addDent(x, zone, at);   // вмятина в месте удара (вид сверху)
   applyZoneEffects();
   // пробитый радиатор: шанс растёт с силой удара и смятием переда
   if (!GAME.leak && zone === 'front' && x >= 0.03 && GAME.zones.front > 0.35 && Math.random() < Math.min(0.45, x * 1.5 + (GAME.zones.front - 0.35) * 0.4)) { GAME.leak = true; setTimeout(() => say('Пробит радиатор: мотор начинает греться', 2.2), 1400); }
@@ -208,7 +247,7 @@ function addDamage(x, why, zone = 'under', at) {
 const CAN_REPAIR = 0.10;
 function canRepair() { const extra = []; if (GAME.flat) { GAME.flat = null; car.flat = 0; extra.push('колесо'); } if (GAME.leak || GAME.heat > 0) { GAME.leak = false; GAME.heat = 0; extra.push('радиатор'); } if (extra.length) setTimeout(() => say('Канистра: починили ' + extra.join(' и '), 1.6), 1900);
   const d0 = GAME.dmg; if (d0 <= 0.001) return 0; const d1 = Math.max(0, d0 - CAN_REPAIR), k = d1 / d0; GAME.dmg = d1;
-  for (const z of ZONES_DMG) GAME.zones[z] *= k; applyZoneEffects(); if (GAME.zones.under < 0.97) GAME.suspBroken = false; return Math.round((d0 - d1) * 100); }
+  for (const z of ZONES_DMG) GAME.zones[z] *= k; for (const d of GAME.dents || []) d.k *= k; applyZoneEffects(); if (GAME.zones.under < 0.97) GAME.suspBroken = false; return Math.round((d0 - d1) * 100); }
 function lose(reason) { if (GAME.done) return; GAME.done = true; GAME.lost = true; GAME.reason = reason; finishGame(); }
 function canReach(can) { return car.y - ground(car.x) < 1.3; }          // вид сверху переопределяет
 function stepWear(dt, land) {
@@ -260,7 +299,8 @@ function stepWear(dt, land) {
   } else GAME.overT = 0;
   // бензин: расход растёт с оборотами и нагрузкой
   if (!car.dead && car.stall <= 0) {
-    GAME.fuel -= (0.04 + 0.21 * car.rpm / 1000 * (0.2 + 0.8 * car.load)) * dt * DIFFK.fuel;
+    const sfF = surfaceAt(car.x), mudK = sfF === 'deep' || sfF === 'deepsnow' ? 0.4 : sfF === 'mud' ? 0.5 : 1;   // в грязи и рыхлом снегу расход ниже: было ~8% на 100 м, канистры на +30% раз в 630 м не хватало (решение Ильи 18.12)
+    GAME.fuel -= (0.04 + 0.21 * car.rpm / 1000 * (0.2 + 0.8 * car.load)) * dt * DIFFK.fuel * mudK;
     if (GAME.fuel < 15 && !GAME.lowFuelSaid) { GAME.lowFuelSaid = true; say('Мало бензина: ищи канистру', 2); }
     if (GAME.fuel <= 0) { GAME.fuel = 0; car.dead = true; say('Кончился бензин', 2.5); }
   }
@@ -270,7 +310,9 @@ function stepWear(dt, land) {
     if (GAME.cans[can[0]] > 0) { GAME.fuel = Math.min(100, GAME.fuel + CAN_FUEL); GAME.lowFuelSaid = GAME.fuel < 15; AUDIO.pickup(); const fixed = canRepair(); say('Канистра: +' + CAN_FUEL + '% бензина' + (fixed ? ', ремонт −' + fixed + '%' : ''), 1.8); if (car.dead && GAME.fuel > 0 && !GAME.lost) { car.dead = false; } }
   }
 }
-function toggleDrive() { if (!GAME.running || GAME.done) return; car.drive = car.drive === 'fwd' ? 'awd' : 'fwd'; { const b = document.querySelector('[data-act=drive]'); if (b) b.classList.toggle('awd', car.drive === 'awd'); } say(car.drive === 'awd' ? 'Полный привод' : 'Передний привод', 1); }
+function toggleDrive() { return;   // полный привод всегда, переключения нет
+}
+function toggleDriveOld() { if (!GAME.running || GAME.done) return; car.drive = car.drive === 'fwd' ? 'awd' : 'fwd'; { const b = document.querySelector('[data-act=drive]'); if (b) b.classList.toggle('awd', car.drive === 'awd'); } say(car.drive === 'awd' ? 'Полный привод' : 'Передний привод', 1); }
 
 // ---------- ввод ----------
 const INP = { gas: false, brake: false, left: false, right: false, hand: false };
@@ -278,7 +320,10 @@ const INP = { gas: false, brake: false, left: false, right: false, hand: false }
 document.addEventListener('gesturestart', (e) => e.preventDefault()); document.addEventListener('gesturechange', (e) => e.preventDefault()); document.addEventListener('gestureend', (e) => e.preventDefault());
 document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 || !e.target.closest || !e.target.closest('.ov')) e.preventDefault(); }, { passive: false });
 document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
-const TAP = { up: () => doShift(1), down: () => doShift(-1), drive: toggleDrive, restart: () => { document.getElementById('finish').style.display = 'none'; startGame(); }, mute: () => { GAME.muted = !GAME.muted; AUDIO.setMute(GAME.muted); document.querySelector('[data-act=mute]').textContent = GAME.muted ? '🔇' : '🔊'; } };
+const TAP = { up: () => doShift(1), down: () => doShift(-1), drive: toggleDrive, restart: () => { document.getElementById('finish').style.display = 'none'; startGame(); }, mute: () => { GAME.muted = !GAME.muted; try { localStorage.setItem('p3_mute', GAME.muted ? '1' : '0'); } catch (e) {} AUDIO.setMute(GAME.muted); syncMute(); } };
+// звук: выбор запоминается на устройстве; кнопка в гараже и чип в заезде показывают одно состояние
+function syncMute() { const c = document.querySelector('[data-act=mute]'); if (c) c.textContent = GAME.muted ? '🔇' : '🔊'; const b = document.getElementById('sndBtn'); if (b) b.textContent = GAME.muted ? '🔇 Звук выключен' : '🔊 Звук включён'; }
+try { GAME.muted = localStorage.getItem('p3_mute') === '1'; } catch (e) {}
 function bindButtons() {
   document.querySelectorAll('[data-act]').forEach(el => {
     const act = el.dataset.act;
@@ -378,7 +423,7 @@ const AUDIO = (() => {
     const rough = { gravel: 1, mud: 0.7, deep: 0.8, packed: 0.5, deepsnow: 0.6, ice: 0.1, water: 0.5 }[surf] || 0.12;
     set(rumbleG.gain, Math.min(0.5, v / 20 * 0.3 * rough) * (0.6 + Math.random() * 0.8), 0.03);
     set(skidG.gain, GAME.skid * 0.22, 0.05);
-    set(rainG.gain, ENV.weather === 'rain' ? ENV.wInt * 0.09 : 0, 0.5);
+    set(rainG.gain, rainAmt() * 0.09, 0.5);
     sirenUpdate(GAME.police.state === 'chase', Math.abs(car.x - GAME.police.x));
   }
   function burst(freq, type, dur, gain, q) {
@@ -401,6 +446,9 @@ const AUDIO = (() => {
   }
   function boom() { burst(300, 'lowpass', 1.2, 0.9); tone(35, 0.6, 0.7, 'sine', 20); setTimeout(() => burst(3500, 'highpass', 2.5, 0.12), 200); }
   function pickup() { tone(880, 0.12, 0.12, 'triangle'); setTimeout(() => tone(1320, 0.18, 0.12, 'triangle'), 90); }
+  // сигнал встречной: два тона, короткий
+  function horn(k) { if (!ac) return; const t0 = ac.currentTime; for (const [f, d] of [[392, 0], [494, 0]]) { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'square'; o.frequency.value = f; g.gain.setValueAtTime(0, t0 + d); g.gain.linearRampToValueAtTime(0.05 * k, t0 + d + 0.02); g.gain.setValueAtTime(0.05 * k, t0 + 0.45); g.gain.linearRampToValueAtTime(0, t0 + 0.5); o.connect(g); g.connect(master); o.start(t0 + d); o.stop(t0 + 0.55); } }
+  function thunder(k) { burst(90, 'lowpass', 2.8, 0.55 * k); burst(260, 'lowpass', 1.4, 0.3 * k); setTimeout(() => burst(70, 'lowpass', 2.2, 0.35 * k), 350); }   // раскат: низкий шум с долгим хвостом
   function splash(k) { burst(600, 'lowpass', 0.9, 0.35 * k); burst(2500, 'bandpass', 0.6, 0.15 * k); }
   function setMute(m) { if (master) master.gain.value = m ? 0 : 0.9; }
   function beep(n) { for (let i = 0; i < n; i++) setTimeout(() => tone(1760, 0.09, 0.09, 'square'), i * 140); }
@@ -413,7 +461,7 @@ const AUDIO = (() => {
   }
   // вне заезда (гараж, финиш, сход): все постоянные звуки в ноль
   function silence() { if (!ac || !engG) return; for (const g of [engG, intakeG, turboG, whineG, windG, tyreG, rumbleG, skidG, rainG]) g.gain.setTargetAtTime(0, ac.currentTime, 0.08); if (sirenG) sirenG.gain.setTargetAtTime(0, ac.currentTime, 0.08); }
-  return { init, update, shift, splash, setMute, thump, clunk, land, crash, boom, pickup, beep, sirenUpdate, silence };
+  return { init, update, shift, splash, thunder, horn, setMute, thump, clunk, land, crash, boom, pickup, beep, sirenUpdate, silence };
 })();
 
 // ---------- перекраска по маске ----------

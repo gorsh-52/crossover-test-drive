@@ -56,7 +56,7 @@ function startGame() {
   AUDIO.init(); AUDIO.setMute(GAME.muted);
   resetGame(); GAME.running = true;
   document.getElementById('start').style.display = 'none'; document.getElementById('finish').style.display = 'none';
-  say('Поехали! Первая передача, передний привод', 1.8);
+  say('Поехали! Полный привод, автомат', 1.8);
 }
 function finishGame() {
   const ft = document.getElementById('finTitle');
@@ -95,7 +95,7 @@ function drawHUD(c, W, H, u) {
   // скорость, сутки, погода
   c.textAlign = 'right'; c.fillStyle = '#fff'; c.font = '800 ' + 2.1 * u + 'px system-ui'; c.fillText(Math.round(kmh()), W - 5.6 * u, 1.6 * u);
   c.font = 1.0 * u + 'px system-ui'; c.fillText('км/ч', W - 1.2 * u, 1.8 * u);
-  c.fillText(clock() + ' · ' + W_NAME[ENV.weather] + ' · ' + seasonName(car.x), W - 1.2 * u, 3.4 * u);
+  c.fillText(phaseName() + ' ' + clock() + ' · ' + W_NAME[ENV.weather] + ' · ' + seasonName(car.x), W - 1.2 * u, 3.4 * u);
   hudBars(c, 1.2 * u, 4.4 * u + 0.8 * u, 13 * u, u); hudAlerts(c, W - 6 * u, 6.2 * u, u);
   if (GAME.overT > 0) { c.fillStyle = '#ff4d4d'; c.textAlign = 'center'; c.font = '800 ' + 1.5 * u + 'px system-ui'; c.fillText('ПЕРЕКРУТ ' + (5 - GAME.overT).toFixed(1) + ' с', W / 2, 5.6 * u); }
   if (car.stall > 0) { c.fillStyle = '#ff6b6b'; c.textAlign = 'left'; c.font = '700 ' + 1.1 * u + 'px system-ui'; c.fillText('ЗАГЛОХ ' + car.stall.toFixed(1), W / 2 + 8 * u, 2.2 * u); }
@@ -110,7 +110,7 @@ let cv, ctx, W, H, DPR;
 function resize() { DPR = Math.min(2, devicePixelRatio || 1); const r = cv.getBoundingClientRect(), w = r.width || innerWidth, h = r.height || innerHeight; W = cv.width = Math.round(w * DPR); H = cv.height = Math.round(h * DPR); }
 async function boot(update, render) {
   cv = document.getElementById('cv'); ctx = cv.getContext('2d'); resize(); addEventListener('resize', () => { resize(); drawPreview(); }); if (window.visualViewport) visualViewport.addEventListener('resize', () => { resize(); drawPreview(); });
-  bindButtons(); resetGame();
+  bindButtons(); syncMute(); syncTrkBtn(); resetGame();
   await loadArt(); buildGarage();
   // первый кадр строит текстуры земли: показываем это на экране загрузки, а не замороженным гаражом
   if (typeof ensureEnv === 'function') { const h = document.querySelector('#loading h1'); if (h) h.textContent = 'Готовим трассу…'; await new Promise(r => setTimeout(r, 30)); ensureEnv(); render(ctx, W, H); }
@@ -230,6 +230,6 @@ function drawPoliceRoof(c, m, flash) {
 // где стоит или едет полиция: при погоне — за нами, иначе у каждой ещё не пройденной камеры
 function policeSpots() {
   const P = GAME.police, out = [];
-  for (const z of ZONES) if (!(P.zone === z.cam && P.state !== 'idle')) out.push({ s: z.cam + 8, chase: false });
+  for (const z of ZONES) if (!(P.zone === z.cam && P.state !== 'idle') && !(P.joined && P.joined.has(z.cam))) out.push({ s: z.cam + 8, chase: false });
   return out;
 }

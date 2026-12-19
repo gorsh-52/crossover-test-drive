@@ -1,7 +1,9 @@
 // ===== Вид сверху под углом 60°: земля проецируется построчно из буфера сверху, деревья и машины — объёмные =====
 // три высоты камеры над машиной вместо вида строго сверху: ниже — крупнее машина, выше — дальше видно дорогу
-const CAM_LV = [{ hMul: 0.6, deg: 52, name: 'низко' }, { hMul: 1, deg: 60, name: 'средне' }, { hMul: 1.4, deg: 65, name: 'высоко' }];
-const TILT = { deg: 60, lvl: clamp(+(store('p3_camlvl') ?? 1) || 0, 0, 2), o: null };
+// все три ниже и положе прежних: дальше видно дорогу (17.12.2026: «первую пониже, вторую пониже, третью значительно ниже»)
+// 19.12 Илья: камеру ниже во всех режимах; режим 2 (по умолчанию) — как прежний режим 1, остальные ниже в той же пропорции
+const CAM_LV = [{ hMul: 0.29, deg: 29, name: 'низко' }, { hMul: 0.4, deg: 33, name: 'средне' }, { hMul: 0.58, deg: 38, name: 'высоко' }];
+const TILT = { deg: 60, lvl: clamp(+(store('p3_camlvl2') ?? 1) || 0, 0, 2)   /* новый ключ: у всех заново режим 2 по умолчанию */, o: null };
 let TCAM = null;                                                  // параметры камеры текущего кадра
 function tiltProj(X, s, z) {
   const C = TCAM, dx = X - C.camX, dy = s - C.camS, dz = z - C.h, zc = dy * C.cos - dz * C.sin, yc = dy * C.sin + dz * C.cos;
@@ -24,6 +26,43 @@ function emitSkids(dt, air) {
   });
   if (SKIDS.length > 2400 || (SKIDS.length && SKIDS[0].s < car.x - 140)) SKIDS = SKIDS.filter(p => p.s > car.x - 140).slice(-2000);
 }
+// ---------- следы колёс на мягком: снег, грунт, грязь, трава ----------
+// Кольцевой буфер на 4000 отрезков: новый отрезок пишется поверх самого старого, ничего не пересобирается и не выделяется в кадре.
+// Отрезок появляется, когда колесо прошло 0,6 м (у трафика 1 м); трафик оставляет следы только в 160 м от нас.
+// Вид следа по покрытию: снег — голубоватая продавленная колея, грунт и грязь — тёмная, трава — примятая. На асфальте следов нет
+// (там свои следы торможения). Следы бледнеют за 40 с; отрисовка — один вызов на все отрезки.
+const TRK_MAX = 4000, TRK = { X1: new Float32Array(TRK_MAX), S1: new Float32Array(TRK_MAX), X2: new Float32Array(TRK_MAX), S2: new Float32Array(TRK_MAX), N1: new Float32Array(TRK_MAX * 2), N2: new Float32Array(TRK_MAX * 2), k: new Uint8Array(TRK_MAX), t: new Float32Array(TRK_MAX), n: 0, ids: 0, last: new Map() };
+const TRK_KIND = { gravel: 1, mud: 2, deep: 2, packed: 3, deepsnow: 3, grass: 4, snowfield: 3, water: 0, asphalt: 0, wet: 0, ice: 0 };
+// покрытие под точкой (а не под машиной): дорога, обочина или поле за ней
+function softAt(X, s) { const d = Math.abs(X - cx(s)), h = halfAt(s), se = seasonAt(s); if (d <= h) return surfaceAt(s); if (d <= h + 2.2) return se >= 1.6 ? 'packed' : 'gravel'; return se >= 1.6 ? 'snowfield' : 'grass'; }
+function trackPoint(key, X, s, step) {
+  const L = TRK.last.get(key); if (!L) { TRK.last.set(key, [X, s, 0, 0, 0]); return; }
+  const dx = X - L[0], ds = s - L[1], d2 = dx * dx + ds * ds; if (d2 < step * step) return;
+  const prevOk = L[4] === TRK.n, d = Math.sqrt(d2), nx = -ds / d, ns = dx / d;   // нормаль отрезка; начало берёт нормаль конца предыдущего — край общий
+  const sx = prevOk ? L[2] : nx, ss = prevOk ? L[3] : ns; L[0] = X; L[1] = s; L[2] = nx; L[3] = ns; L[4] = -1; if (d2 > 9) return;   // разрыв (телепорт, новый заезд) — без отрезка через полтрассы
+  const kind = TRK_KIND[softAt(X, s)] || 0; if (!kind) return;
+  const i = TRK.n % TRK_MAX; TRK.X1[i] = X - dx; TRK.S1[i] = s - ds; TRK.X2[i] = X; TRK.S2[i] = s; TRK.N1[i * 2] = sx; TRK.N1[i * 2 + 1] = ss; TRK.N2[i * 2] = nx; TRK.N2[i * 2 + 1] = ns; TRK.k[i] = kind; TRK.t[i] = GAME.t; TRK.n++; L[4] = TRK.n;
+}
+// вариант следов (выбор в гараже): cars — только следы машин, mix — неровная колея и следы машин, cheap — только неровная колея
+let TRK_MODE = (() => { try { return localStorage.getItem('p3_trk') || 'mix'; } catch (e) { return 'mix'; } })();
+const TRK_MODES = ['cars', 'mix', 'cheap'], TRK_MODE_NAME = { cars: 'только следы машин', mix: 'колея + следы машин', cheap: 'только колея (легче всего)' };
+function setTrkMode(m) { TRK_MODE = m || TRK_MODES[(TRK_MODES.indexOf(TRK_MODE) + 1) % 3]; try { localStorage.setItem('p3_trk', TRK_MODE); } catch (e) {} resetTracks(); TRK.dirty = 1; syncTrkBtn(); }
+function syncTrkBtn() { const b = document.getElementById('trkBtn'); if (b) b.textContent = 'Следы: ' + TRK_MODE_NAME[TRK_MODE]; }
+function emitTracks(air) {
+  if (TRK_MODE === 'cheap') return;
+  if (!air) { const fw = [Math.sin(LAT.psi), Math.cos(LAT.psi)], rt = [Math.cos(LAT.psi), -Math.sin(LAT.psi)];
+    [[1.42, -0.8], [1.42, 0.8], [-1.38, -0.8], [-1.38, 0.8]].forEach(([fx, rx], i) => trackPoint('me' + i, LAT.X + fw[0] * fx + rt[0] * rx, car.x + fw[1] * fx + rt[1] * rx, 0.6)); }
+  for (const t of traffic) { if (Math.abs(t.s - car.x) > 160) continue; if (!t.trkId) { t.trkId = 'c' + (++TRK.ids); t.trkSeed = TRK.ids * 2.39; }
+    const y = tYaw(t), fx = Math.sin(y), fs = Math.cos(y), X = tPos(t) + 0.14 * Math.sin(t.s / 8 + t.trkSeed) + 0.06 * Math.sin(t.s / 2.7 + t.trkSeed * 3), half = (t.wid || 1.8) / 2 - 0.15, back = -(t.len || 4.5) / 2 + 1.0;
+    for (const sd of [-1, 1]) trackPoint(t.trkId + sd, X + fx * back + fs * sd * half, t.s + fs * back - fx * sd * half, 1.0); }
+}
+function resetTracks() { TRK.n = 0; TRK.last.clear(); }
+function drawTracks(c, ppm, SX, SYs, sA, sB) {   // 2D: те же отрезки линиями, только видимые
+  const n = Math.min(TRK.n, TRK_MAX), col = ['', 'rgba(60,44,26,', 'rgba(36,24,12,', 'rgba(120,140,165,', 'rgba(40,60,22,'];
+  c.lineCap = 'round'; c.lineWidth = Math.max(1, 0.22 * ppm);
+  for (let j = 0; j < n; j++) { const s1 = TRK.S1[j]; if (s1 < sA - 2 || s1 > sB + 2) continue; const a = 0.5 * Math.max(0, 1 - (GAME.t - TRK.t[j]) / 40); if (a < 0.02) continue;
+    c.strokeStyle = col[TRK.k[j]] + a + ')'; c.beginPath(); c.moveTo(SX(TRK.X1[j]), SYs(s1)); c.lineTo(SX(TRK.X2[j]), SYs(TRK.S2[j])); c.stroke(); }
+}
 function drawSkids(c, ppm, SX, SYs, sA, sB) {
   c.lineCap = 'round'; c.lineWidth = Math.max(1, 0.24 * ppm);
   for (let i = 1; i < SKIDS.length; i++) { const p = SKIDS[i]; let j = i - 1; while (j >= 0 && j >= i - 6 && SKIDS[j].q !== p.q) j--; if (j < 0 || SKIDS[j].q !== p.q) continue; const o = SKIDS[j];   // предыдущая точка того же колеса: 4 колеса пишут вперемешку
@@ -43,15 +82,19 @@ function tiltPoly(P3) {
 // плоское: старт и финиш, листья, трамплин, канистры, брызги, осколки, тени машин — рисуется в буфер сверху
 function flatExtras(c, W, H, ppm, s0, carSY, camX, sA, sB) {
   const SX = (X) => W / 2 + (X - camX) * ppm, SYs = (s) => carSY - (s - s0) * ppm;
-  drawSkids(c, ppm, SX, SYs, sA, sB);
+  if (!TILT.glGround) { drawTracks(c, ppm, SX, SYs, sA, sB); drawSkids(c, ppm, SX, SYs, sA, sB); }
   for (const sl of [6, TRACK_LEN]) { const y = SYs(sl); if (y > -20 && y < H + 20) { const RH = halfAt(sl); for (let i = 0; i < 12; i++) { c.fillStyle = i % 2 ? '#111' : '#fff'; c.fillRect(SX(cx(sl) - RH) + i * RH * 2 * ppm / 12, y - 0.3 * ppm, RH * 2 * ppm / 12 + 1, 0.6 * ppm); } } }
-  for (let s = Math.floor(sA); s <= sB; s++) { const se = seasonAt(s), lk = lookAt(s); if (se > 1.5 || lk[lk[2] > 0.5 ? 1 : 0] >= 4) continue;   // листья на дороге только осенью
+  if (!TILT.glGround) for (let s = Math.floor(sA); s <= sB; s++) { const se = seasonAt(s), lk = lookAt(s); if (se > 1.5 || lk[lk[2] > 0.5 ? 1 : 0] >= 4) continue;   // листья на дороге только осенью
     for (let k = 0; k < 3; k++) { if (hash(s * 3.1 + k) > 0.55 * (1.5 - se)) continue; const X = cx(s) + (hash(s * 7.7 + k) - 0.5) * (halfAt(s) * 2 + 2), y = SYs(s + hash(s + k * 9));
       c.fillStyle = ['#e2b23a', '#d6752b', '#b8452a', '#c99a32'][k + (s & 1)]; c.beginPath(); c.ellipse(SX(X), y, 0.09 * ppm, 0.05 * ppm, hash(s * k + 1) * 3, 0, 7); c.fill(); } }
-  for (const J of TRACK.jumps) for (let k = 0; k < 6; k++) { const sx = J.at - 12 - k * 8, y = SYs(sx); if (y < -20 || y > H + 20) continue; const RH = halfAt(sx); c.fillStyle = k % 2 ? '#111' : '#f5b800'; c.fillRect(SX(cx(sx) - RH), y - 1.2 * ppm, 2 * RH * ppm, 1.2 * ppm); }
-  for (const J of TRACK.jumps) for (let sx = J.at - 4; sx < J.at + J.len + 4; sx += 1) { const y = SYs(sx); if (y < -10 || y > H + 10) continue; const k = (sx - J.at) / J.len; c.fillStyle = k < 0.5 ? `rgba(255,255,255,${0.10 + 0.25 * k})` : `rgba(0,0,0,${0.35 * (k - 0.5)})`; c.fillRect(SX(cx(sx) - halfAt(sx)), y - ppm / 2, 2 * halfAt(sx) * ppm, ppm + 1); }
-  for (const can of CANS) { if (GAME.cans[can[0]]) continue; const y = SYs(can[0]); if (y < -30 || y > H + 30) continue; const x = SX(cx(can[0]) + can[1]);
+  for (const J of TRACK.jumps) for (let k = 0; k < 5; k++) { const sx = J.at - 12 - k * 9, y = SYs(sx); if (y < -20 || y > H + 20) continue; const RH = halfAt(sx);
+    // предупреждающие полосы: жёлтая краска, стёртая колёсами и с рваным краем; чёрные полосы читались провалами (осмотр кадров 18.12)
+    for (let X = -RH + 0.3; X < RH - 0.3; X += 0.35) { const wear = Math.abs(Math.abs(X) - LANE / 2 - 0.0) < 0.5 || Math.abs(Math.abs(X) - LANE * 1.5) < 0.5 ? 0.45 : 1, a = (0.55 + 0.3 * hash(X * 7.1 + k * 3.3)) * wear * (0.8 - 0.1 * k / 4);
+      c.fillStyle = `rgba(236,190,40,${a.toFixed(3)})`; const h = (0.7 + 0.25 * hash(X * 3.7 + k)) * ppm; c.fillRect(SX(cx(sx) + X), y - h, 0.37 * ppm, h); } }
+  if (!TILT.glGround) for (const J of TRACK.jumps) for (let sx = J.at - 4; sx < J.at + J.len + 4; sx += 1) {   /* в 3D уклон насыпи светит солнце; в плитке эти полосы ложились на насыпь вторым слоем */ const y = SYs(sx); if (y < -10 || y > H + 10) continue; const k = (sx - J.at) / J.len; c.fillStyle = k < 0.5 ? `rgba(255,255,255,${0.10 + 0.25 * k})` : `rgba(0,0,0,${0.35 * (k - 0.5)})`; c.fillRect(SX(cx(sx) - halfAt(sx)), y - ppm / 2, 2 * halfAt(sx) * ppm, ppm + 1); }
+  if (!TILT.glGround) for (const can of CANS) { if (GAME.cans[can[0]]) continue; const y = SYs(can[0]); if (y < -30 || y > H + 30) continue; const x = SX(cx(can[0]) + can[1]);
     c.fillStyle = 'rgba(0,0,0,.3)'; c.fillRect(x - 0.3 * ppm + 3, y - 0.4 * ppm + 3, 0.6 * ppm, 0.8 * ppm); c.fillStyle = '#d02a1f'; c.fillRect(x - 0.3 * ppm, y - 0.4 * ppm, 0.6 * ppm, 0.8 * ppm); c.fillStyle = '#ffd36b'; c.fillRect(x - 0.1 * ppm, y - 0.55 * ppm, 0.2 * ppm, 0.15 * ppm); }
+  if (TILT.glGround) { c.globalAlpha = 1; return; }
   tSpray.forEach(p => { c.fillStyle = p.col; c.globalAlpha = Math.min(1, p.life * 2.5) * (p.a || 1); c.beginPath(); c.arc(SX(p.X), SYs(p.s), p.r * ppm, 0, 7); c.fill(); });
   tLeaves.forEach(p => { c.save(); c.translate(SX(p.X), SYs(p.s)); c.rotate(p.rot); c.fillStyle = p.col; c.globalAlpha = Math.min(1, p.life); c.beginPath(); c.ellipse(0, 0, 0.1 * ppm, 0.05 * ppm, 0, 0, 7); c.fill(); c.restore(); });
   for (const p of GAME.debris) { c.save(); c.translate(SX(p.X), SYs(p.s)); c.rotate(p.rot); c.globalAlpha = Math.min(1, p.life); c.fillStyle = p.col; c.fillRect(-p.sz * ppm / 2, -p.sz * ppm / 3, p.sz * ppm, p.sz * ppm * 0.66); c.restore(); }
@@ -169,19 +212,21 @@ function drawMyCar3D(c, G) {
   return L(1.8, 0, zS + 0.1);
 }
 function render3d(c, W, H) {
-  treeWarmStep(GAME.running ? 3 : 12);
+  if (!(window.GL3D && GL3D.ok)) treeWarmStep(GAME.running ? 3 : 12);   // спрайты деревьев нужны только 2D
   // качество подстраивается под телефон: если кадр дольше 24 мс, проецируем реже и буфер мельче
   const now = performance.now(); if (TILT.last) { const iv = now - TILT.last; TILT.ema = TILT.ema ? TILT.ema * 0.95 + iv * 0.05 : iv; if (TILT.ema > 24 && TILT.q < 2) { TILT.q++; TILT.ema = 17; } else if (TILT.ema < 15 && TILT.q > 0) { TILT.q--; TILT.ema = 20; } } TILT.last = now; TILT.q = TILT.q || 0;
   const u = Math.min(W, H) / 26, vc = Math.max(0, car.vx), L = daylight(), season = seasonAt(car.x);
   LAT.camK = (LAT.camK ?? 0) + (clamp(vc / 50, 0, 1) - (LAT.camK ?? 0)) * 0.03;
   // камера смотрит на точку чуть впереди машины под 60°; машина у нижней трети экрана, с ростом скорости камера поднимается
   // широкий экран: камера положе (48°) и выше, видно дальше
-  const LV = CAM_LV[TILT.lvl] || CAM_LV[1], wide = W > H * 1.05, th = (wide ? 48 : LV.deg) * Math.PI / 180, K = LAT.camK; let Hc = H * 0.66; const f = Math.min(H * 0.9, W * 1.9);
+  const LV = CAM_LV[TILT.lvl] || CAM_LV[1], wide = W > H * 1.05, th = (wide ? LV.deg - 6 : LV.deg) * Math.PI / 180, K = LAT.camK; let Hc = H * 0.66; const f = Math.min(H * 0.9, W * 1.9);
   const h = f * 1.9 / (1.155 * 0.058 * W) * (1 + 0.6 * K) * (TILT.hMul || (wide ? 1.6 : 1) * LV.hMul), lead = 4 + 10 * K;
-  const s0 = car.x, camS = s0 + lead - h / Math.tan(th), camX = LAT.X * 0.6 + cx(s0) * 0.4;
+  const s0 = car.x, camS = s0 + lead - h / Math.tan(th), camX = LAT.X - clamp((LAT.X - cx(s0)) * 0.4, -2.5, 2.5);
   TCAM = { W, H, f, h, camS, camX, Hc, cos: Math.cos(th), sin: Math.sin(th) };
   // машина всегда выше нижней панели (педали и прибор): сдвигаем точку взгляда, пока корма машины не встанет на нужную строку
-  { const yT = TILT.carY ? H * TILT.carY : wide && DESK ? H * 0.86 : Math.min(H * 0.8, H - 17 * hudUnit()); for (let it = 0; it < 3; it++) { const p = tiltProj(LAT.X, s0 - 2.4, 0); if (!p) break; const dy = yT - p.y; if (dy > 0 && it === 0) break; Hc += dy; TCAM.Hc = Hc; } }
+  // едем назад по трассе (развернулись или сдаём задом): камера сдвигается, машина уходит в верхнюю треть, дорога позади видна
+  const sDot = (car.vx < 0 ? car.vx : vc) * Math.cos(LAT.psi), backT = sDot < -2 ? 1 : sDot > 1 ? 0 : (LAT.backK ?? 0) > 0.5 ? 1 : 0; LAT.backK = (LAT.backK ?? 0) + (backT - (LAT.backK ?? 0)) * 0.04;
+  { const yN = TILT.carY ? H * TILT.carY : wide && DESK ? H * 0.86 : Math.min(H * 0.8, H - 17 * hudUnit()), yT = yN + (H * 0.3 - yN) * LAT.backK; for (let it = 0; it < 3; it++) { const p = tiltProj(LAT.X, s0 - 2.4, 0); if (!p) break; const dy = yT - p.y; if (dy > 0 && it === 0 && LAT.backK < 0.05) break; Hc += dy; TCAM.Hc = Hc; } }
   // пределы буфера сверху: от нижней строки экрана до дальней видимой
   const aTop = th + Math.atan((0 - Hc) / f), aBot = th + Math.atan((H - Hc) / f);
   const sFar = Math.min(s0 + 150, camS + h / Math.tan(Math.max(aTop, 0.12))), sNear = camS + h / Math.tan(aBot) - 3;
@@ -194,12 +239,13 @@ function render3d(c, W, H) {
   // частицы — как в виде сверху
   const v = car.vx, sf = ENVT.surface(s0), dt = 1 / 60;
   emitSpray(sf, v, s0);
-  if (season < 1.5 && v > 10 && Math.random() < 0.5) tLeaves.push({ s: s0 - 2.2, X: LAT.X + (Math.random() - 0.5) * 2, vs: v * 0.4, vX: (Math.random() - 0.5) * 6, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 10, life: 1.5, col: ['#e2b23a', '#d6752b', '#b8452a'][Math.floor(Math.random() * 3)] });
+  if (!(window.GL3D && GL3D.ok) && season < 1.5 && v > 10 && Math.random() < 0.5) tLeaves.push({ s: s0 - 2.2, X: LAT.X + (Math.random() - 0.5) * 2, vs: v * 0.4, vX: (Math.random() - 0.5) * 6, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 10, life: 1.5, col: ['#e2b23a', '#d6752b', '#b8452a'][Math.floor(Math.random() * 3)] });
   stepSpray(dt);
   for (const p of tLeaves) { p.s += p.vs * dt; p.vs *= 0.97; p.X += (p.vX + ENV.wind) * dt; p.rot += p.vr * dt; p.life -= dt; }
   tSpray = tSpray.filter(p => p.life > 0).slice(-200); tLeaves = tLeaves.filter(p => p.life > 0).slice(-120);
   for (const p of GAME.debris) { p.X += p.vX / 60; p.s += p.vS / 60; p.vX *= 0.96; p.vS *= 0.96; p.rot += p.vr / 60; p.vr *= 0.95; p.life -= 1 / 60; }
   GAME.debris = GAME.debris.filter(p => p.life > 0 && Math.abs(p.s - car.x) < 120).slice(-200);
+  if (window.GL3D && GL3D.ok && GL3D.frame(W, H, { s0, camS, camX, h, th, f, Hc, sNear, sFar, L, K, aTop })) { c.clearRect(0, 0, W, H); tiltOverlay(c, W, H, v, dt, L, true); return; }
   // буфер сверху: земля, тени деревьев, плоские мелочи
   drawGround(oc, Wo, Ho, ppmo, s0, carSYo, camX, L);
   const trees = collectTrees(Wo, Ho, ppmo, s0, carSYo, camX, 16);
@@ -246,31 +292,35 @@ function render3d(c, W, H) {
   { const zA = (s0 + (sFar - s0) * 0.86 - camS) * TCAM.cos + h * TCAM.sin, zB = (sFar - 1 - camS) * TCAM.cos + h * TCAM.sin;
     for (const ob of objs) { const a = 1 - 0.7 * clamp((ob.z - zA) / Math.max(1, zB - zA), 0, 1); if (a <= 0.02) continue; c.globalAlpha = a; ob.f(); c.globalAlpha = 1; } }
   TILT.minZ = objs.length ? Math.min(...objs.map(o => o.z)) : 99; TILT.nObj = objs.length;
-  // осадки, туман, ночь, вспышка, панель
-  if (ENV.weather === 'snow' && ENV.wInt > 0.05) {
-    while (tFlakes.length < 220 * ENV.wInt) tFlakes.push({ x: Math.random() * W, y: Math.random() * H, z: 0.3 + Math.random() });
+  tiltOverlay(c, W, H, v, dt, L, false);
+}
+// осадки, туман, ночь, вспышка, панель; в 3D туман и ночь считает сцена, здесь только осадки, вспышка и панель
+function tiltOverlay(c, W, H, v, dt, L, gl) {
+  if (snowAmt() > 0.05) {
+    while (tFlakes.length < 220 * snowAmt()) tFlakes.push({ x: Math.random() * W, y: Math.random() * H, z: 0.3 + Math.random() });
     c.fillStyle = 'rgba(255,255,255,.9)';
     for (const fl of tFlakes) { fl.y += (60 + v * 6 * fl.z) * dt * DPR; fl.x += (ENV.wind * 12 + Math.sin(GAME.t + fl.z * 9) * 10) * dt; if (fl.y > H) { fl.y = -5; fl.x = Math.random() * W; } if (fl.x > W) fl.x -= W; c.beginPath(); c.arc(fl.x, fl.y, (1 + fl.z * 1.8) * DPR, 0, 7); c.fill(); }
   } else tFlakes.length = Math.max(0, tFlakes.length - 5);
-  if (ENV.weather === 'rain' && ENV.wInt > 0.05) {
+  if (rainAmt() > 0.05) {
     // дождь заметный на любом экране: число капель от площади, косые штрихи по ветру
-    const nD = Math.round(W * H / (DPR * DPR) * 0.0011 * ENV.wInt); while (tDrops.length < nD) tDrops.push({ x: Math.random() * W, y: Math.random() * H, z: 0.4 + Math.random() * 0.8 }); if (tDrops.length > nD) tDrops.length = nD;
+    const nD = Math.round(W * H / (DPR * DPR) * 0.0011 * rainAmt()); while (tDrops.length < nD) tDrops.push({ x: Math.random() * W, y: Math.random() * H, z: 0.4 + Math.random() * 0.8 }); if (tDrops.length > nD) tDrops.length = nD;
     c.strokeStyle = 'rgba(205,220,235,.55)'; c.lineWidth = 1.2 * DPR; const sl = (ENV.wind || 0) * 0.04 + 0.12; c.beginPath();
     for (const dd of tDrops) { dd.y += (700 + v * 8) * dd.z * dt * DPR; dd.x += sl * (700 + v * 8) * dd.z * dt * DPR; if (dd.y > H) { dd.y = -20; dd.x = Math.random() * W; } if (dd.x > W) dd.x -= W; const L = 22 * dd.z * DPR; c.moveTo(dd.x, dd.y); c.lineTo(dd.x + sl * L, dd.y + L); } c.stroke();
   } else tDrops.length = Math.max(0, tDrops.length - 5);
-  const fog = ENV.weather === 'fog' ? ENV.wInt : (ENV.weather === 'rain' || ENV.weather === 'snow') ? ENV.wInt * 0.3 : 0;
+  const fog = gl ? 0 : ENV.weather === 'fog' ? ENV.wInt : isPrecip() ? ENV.wInt * 0.3 : 0;
   if (fog > 0) { const g = c.createLinearGradient(0, 0, 0, H); const fc = L > 0.4 ? '225,230,235' : '50,55,65'; g.addColorStop(0, `rgba(${fc},${fog * 0.9})`); g.addColorStop(0.5, `rgba(${fc},${fog * 0.45})`); g.addColorStop(1, `rgba(${fc},${fog * 0.12})`); c.fillStyle = g; c.fillRect(0, 0, W, H); }
-  tiltNight(c, W, H, L);
+  if (!gl) tiltNight(c, W, H, L);
   if (ENV.flash > 0) { c.fillStyle = `rgba(255,255,255,${ENV.flash * 2})`; c.fillRect(0, 0, W, H); }
+  if (ENV.bolt > 0) { c.fillStyle = `rgba(225,232,255,${(ENV.bolt * (0.6 + 0.4 * Math.sin(GAME.t * 70))) * 0.45})`; c.fillRect(0, 0, W, H); }   // молния: мерцающая вспышка
   drawHUDTop(c, W, H);
 }
 // дым из-под капота и от разбитых машин живёт в мире, а не на экране: иначе висит на месте, пока всё едет мимо
 const SMOKE3 = []; let smkSeed = 3; const smkR = () => { smkSeed = (smkSeed * 16807) % 2147483647; return smkSeed / 2147483647; };
 function emitSmoke3D(objs, c) {
-  const add = (X, s, z, vX, vs, col, rate) => { if (smkR() < rate && SMOKE3.length < 90) SMOKE3.push({ X: X + (smkR() - 0.5) * 0.4, s, z, vX: vX * 0.4 + (smkR() - 0.5) * 0.4, vs: vs * 0.4, vz: 0.7 + smkR() * 0.6, r: 0.3, life: 1.6, col }); };
+  const add = (X, s, z, vX, vs, col, rate) => { if (smkR() < rate * 0.55 && SMOKE3.length < 50) SMOKE3.push({ X: X + (smkR() - 0.5) * 0.4, s, z, vX: vX * 0.4 + (smkR() - 0.5) * 0.8 + ENV.wind * 0.6, vs: vs * 0.4 + (smkR() - 0.5) * 0.8, vz: 1.3 + smkR() * 0.9, r: 0.35, life: 2.2, col: col.map(v => Math.min(255, v + 45)) }); };   // дым редкий, светлее и уносится: тёмным шаром не копится
   const zf = GAME.zones.front; if (GAME.running && zf > 0.35) { const fw = [Math.sin(LAT.psi), Math.cos(LAT.psi)], v = Math.max(0, car.vx); add(LAT.X + fw[0] * 1.8, car.x + fw[1] * 1.8, 1.1, fw[0] * v, fw[1] * v, zf < 0.6 ? [235, 238, 240] : zf < 0.85 ? [130, 130, 135] : [70, 70, 74], (zf - 0.3) * 1.6); }
   for (const q of tScreen) { const t = q.t; if (t.dmg.front < 0.35) continue; const fx = Math.sin(q.yaw), fs = Math.cos(q.yaw), v = (t.vNow || 0) * (t.crashed ? 0 : 1); add(q.X + fx * t.len * 0.35, t.s + fs * t.len * 0.35, tHeight(t), fx * v, fs * v, t.dmg.front > 0.7 ? [70, 70, 74] : [225, 228, 232], t.dmg.front * 0.5); }
-  for (const p of SMOKE3) { p.X += p.vX / 60; p.s += p.vs / 60; p.z += p.vz / 60; p.r += 0.5 / 60; p.life -= 1 / 60; }
+  for (const p of SMOKE3) { p.X += p.vX / 60; p.s += p.vs / 60; p.z += p.vz / 60; p.vz *= 0.995; p.r += 0.9 / 60; p.life -= 1 / 60; }
   for (let i = SMOKE3.length - 1; i >= 0; i--) if (SMOKE3[i].life <= 0) SMOKE3.splice(i, 1);
   for (const p of SMOKE3) { const q = tiltProj(p.X, p.s, p.z); if (!q || q.zc < 4) continue; objs.push({ z: q.zc, f: () => { const k = p.col; c.fillStyle = `rgba(${k[0]},${k[1]},${k[2]},${0.26 * p.life / 1.6})`; c.beginPath(); c.arc(q.x, q.y, p.r * q.k, 0, 7); c.fill(); } }); }
 }

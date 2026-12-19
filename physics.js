@@ -4,7 +4,7 @@ const CAR = {
   kF: 77300, kR: 81250, cF: 6200, cR: 5800, L0F: 0.386, L0R: 0.36, Lmin: 0.12, kBump: 400000,
   Iw: 2.6, Ie: 0.20,
   gears: [3.188, 2.190, 1.517, 1.057, 0.738, 0.557, 0.433], final: 5.302,
-  eff: { fwd: 0.92, awd: 0.90 }, idle: 800, cut: 6700, cutBack: 6550, shiftTime: 0.15, vmax: 240 / 3.6,
+  eff: { fwd: 0.92, awd: 0.92 },   /* потерь полного привода на разгоне и максималке нет: машина всегда на 4×4 */ idle: 800, cut: 6700, cutBack: 6550, shiftTime: 0.15, vmax: 240 / 3.6,
   torque: [[800, 190], [1200, 290], [1600, 400], [5000, 400], [5500, 360], [6000, 318], [6500, 294], [6800, 270]],
   brakeT: 7600, brakeFront: 0.64, cdA: 0.32 * 2.65, rho: 1.2,
   // контур кузова относительно ЦТ, м: бамперы, капот, крыша, корма, днище
@@ -15,7 +15,7 @@ const CAR = {
 // пиковое сцепление, сопротивление качению, жёсткость кривой Пакейки
 const SURF = {
   asphalt: { mu: 1.0, crr: 0.012, B: 11, C: 1.65, name: 'сухой асфальт' },
-  wet: { mu: 0.7, crr: 0.014, B: 11, C: 1.65, name: 'мокрый асфальт' },
+  wet: { mu: 0.8, crr: 0.014, B: 11, C: 1.65, name: 'мокрый асфальт' },
   gravel: { mu: 0.65, crr: 0.03, B: 7, C: 1.4, name: 'грунт' },
   mud: { mu: 0.45, crr: 0.07, B: 6, C: 1.35, name: 'грязь' },
   deep: { mu: 0.3, crr: 0.20, B: 5, C: 1.3, name: 'глубокая грязь' },
@@ -30,11 +30,12 @@ const mf = (k, s) => Math.sin(s.C * Math.atan(s.B * k - 0.1 * (s.B * k - Math.at
 
 function makeCar(x0, ground) {
   const y0 = ground(x0) + 0.62;
-  return { x: x0, y: y0, vx: 0, vy: 0, th: 0, om: 0, wF: 0, wR: 0, aF: 0, aR: 0, gear: 0, drive: 'fwd', rpm: CAR.idle, boost: 0,
+  return { x: x0, y: y0, vx: 0, vy: 0, th: 0, om: 0, wF: 0, wR: 0, aF: 0, aR: 0, gear: 0, drive: 'awd', rpm: CAR.idle,   /* полный привод всегда (решение 18.12.2026) */ boost: 0,
     shiftT: 0, cutOn: false, stall: 0, tPrev: [CAR.L0F - 0.136, CAR.L0R - 0.11], contact: [true, true], slipF: 0, slipR: 0,
     load: 0, susp: [0.25, 0.25], wheel: [[0, 0], [0, 0]], waterDepth: 0, powerK: 1, suspK: 1, flat: 0, dead: false, ev: { bump: 0, floor: 0, zone: null }, age: 0 };
 }
-function gearRatio(c) { return CAR.gears[c.gear] * CAR.final; }
+// задний ход: передаточное число первой передачи со знаком минус — мотор крутит колёса назад
+function gearRatio(c) { return (c.rev ? -CAR.gears[0] * 1.08 : CAR.gears[c.gear]) * CAR.final; }
 function speed(c) { return Math.hypot(c.vx, c.vy); }
 function shiftGear(c, d) {
   const g = c.gear + d; if (g < 0 || g >= CAR.gears.length) return 'limit';
@@ -117,6 +118,7 @@ function stepCar(c, dt, inp, env) {
   if (c.stall > 0) { c.stall -= dt; thr = 0; }
   if (c.dead) thr = 0;
   if (v > CAR.vmax) thr = 0;
+  if (c.rev && c.vx < -22 / 3.6) thr = 0;   // назад не быстрее 25 км/ч: газ отсекается на 22
   if (c.cutOn && c.rpm < CAR.cutBack) c.cutOn = false;
   if (c.rpm >= CAR.cut) c.cutOn = true;
   if (c.cutOn) thr = 0;
@@ -131,6 +133,10 @@ function stepCar(c, dt, inp, env) {
   } else if (thr > 0.05 && rpmW < 1100 + 2400 * thr) {
     c.rpm = 1100 + 2400 * thr;                                      // старт: сцепление проскальзывает, пока колёса не догонят мотор
     Td = thr * Tmax(c.rpm) * G * eff;
+  } else if (inp.brk > 0.1 && thr <= 0.05) {
+    // торможение: гидротрансформатор проскальзывает, мотор не держит колёса своей инерцией (иначе после понижения передач
+    // колёса почти не замедлялись, проскальзывания не было и машина тормозила 57 м со 100 км/ч)
+    c.rpm += (Math.max(CAR.idle, Math.min(rpmW, CAR.cut)) - c.rpm) * Math.min(1, dt * 6); Td = -Tfric(c.rpm) * G * 0.3;
   } else if (rpmW < CAR.idle && thr <= 0.05) {
     c.rpm += (CAR.idle - c.rpm) * Math.min(1, dt * 5);              // сцепление разомкнуто
   } else {
@@ -138,13 +144,19 @@ function stepCar(c, dt, inp, env) {
     Td = (thr * Tmax(c.rpm) - (1 - thr) * Tfric(c.rpm)) * G * (Td >= 0 ? eff : 1);
   }
   // антипробуксовка: срезаем момент, когда ведущая ось проскальзывает больше 18%
-  const sd = awd ? Math.max(slip[0], slip[1]) : slip[0];
+  const sd = awd ? Math.max(slip[0], slip[1]) : slip[0], sdn = awd ? Math.min(slip[0], slip[1]) : slip[0];
   if (Td > 0 && sd > 0.18) Td *= Math.max(0.35, 1 - (sd - 0.18) * 3);
+  if (Td < 0 && sdn < -0.18) Td *= Math.max(0.35, 1 - (-sdn - 0.18) * 3);   // задний ход: колёса не прокручиваются назад
   c.load = thr;
   // тормоза с простым ABS
   const Tb = inp.brk * CAR.brakeT;
   let TbF = Tb * CAR.brakeFront, TbR = Tb * (1 - CAR.brakeFront);
-  if (slip[0] < -0.15) TbF *= 0.5; if (slip[1] < -0.15) TbR *= 0.5;
+  const back = c.vx < -0.5;   // при движении назад блокировка колеса — это положительное проскальзывание
+  // ABS: плавный регулятор держит проскальзывание около 10% (пик сцепления шины); двоичное «пополам при 15%» давало 57 м со 100 км/ч
+  { const sfB = SURF[env.surface(c.x)], kp = Math.tan(Math.PI / (2 * sfB.C)) / sfB.B;   // пик кривой шины: асфальт ~0,13, грунт ~0,3
+    for (const i of [0, 1]) { const s = back ? -slip[i] : slip[i], k = c.absK ? c.absK[i] : 1; c.absK = c.absK || [1, 1];
+      c.absK[i] = Math.max(0.15, Math.min(1, k + (s < -(kp + 0.035) ? -4 : s > -(kp - 0.025) ? 6 : 0) * dt)); if (!inp.brk) c.absK[i] = 1; } }
+  TbF *= c.absK[0]; TbR *= c.absK[1];
   const brakeTo = (wv, tb, I) => { if (tb <= 0) return 0; const d = -Math.sign(wv || 1) * tb / I * dt; return Math.abs(d) > Math.abs(wv) ? -wv / dt * I : -Math.sign(wv) * tb; };
   const Ilock = locked ? CAR.Ie * G * G : 0;
   if (awd) {
