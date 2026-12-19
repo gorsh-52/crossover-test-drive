@@ -8,6 +8,11 @@ test('заезд начинается с любой из четырёх фаз �
   const s = new Set(); for (let i = 0; i < 300; i++) { G.startEnv(0); s.add(G.phaseName()); }
   assert.deepStrictEqual([...s].sort(), ['вечер', 'день', 'ночь', 'утро']);
 });
+test('ночи мало, дня много (19.12): ночь меньше 10% пути, день больше 35%', () => {
+  let night = 0, day = 0, all = 0;
+  for (let i = 0; i < 400; i++) { G.startEnv(0); drive(320, 10, 0.5, () => { const p = G.phaseName(); all++; if (p === 'ночь') night++; if (p === 'день') day++; }); }
+  assert.ok(night / all < 0.1, 'ночь ' + (100 * night / all).toFixed(1) + '%'); assert.ok(day / all > 0.35, 'день ' + (100 * day / all).toFixed(1) + '%');
+});
 test('за заезд фаза меняется ровно один раз и на следующую по кругу', () => {
   const order = ['утро', 'день', 'вечер', 'ночь'];
   for (let i = 0; i < 40; i++) { G.startEnv(0); const p0 = G.phaseName(); let ch = []; let last = p0;
