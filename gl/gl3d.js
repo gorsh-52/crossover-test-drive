@@ -438,7 +438,7 @@ function makeTrees() {
   { const top = new THREE.CylinderGeometry(0.01, 0.035, 0.6, 4); top.translate(0, 1.15, 0); br.push(top); }
   const branchG = mergeGeometries(br, false), branchLoG = mergeGeometries(br.filter((_, i) => i % 2 === 0), false);
   const trunkLoG = new THREE.CylinderGeometry(0.06, 0.1, 1, 4); trunkLoG.translate(0, 0.5, 0);
-  const mat = (rough, vc) => new THREE.MeshStandardMaterial({ roughness: rough, metalness: 0, flatShading: true, vertexColors: !!vc });
+  const mat = (rough, vc) => new THREE.MeshStandardMaterial({ roughness: rough, metalness: 0, flatShading: true, vertexColors: !!vc, colorWrite: false, depthWrite: false });   // только тень: видимое дерево — спрайт
   TG = { trunkG, crownG, coneG, branchG, lo: { trunk: trunkLoG, crown: crownLoG, cone: coneLoG, branch: branchLoG }, lo2: { trunk: trunkLoG, crown: crownLo2, cone: coneLo2, branch: branchLoG }, trunkM: mat(0.9), crownM: mat(0.85, true), coneM: mat(0.85), branchM: mat(0.9) };
 }
 // цвета крон по виду сезона: 0 осень, 1 поздняя осень, 2 первый снег, 3 зима, 4 лето, 5 весна
@@ -446,6 +446,67 @@ function makeTrees() {
 const roofCol = (o, base = o.roof) => { const k = sstep((seasonAt(o.s) - 1.35) / 0.3); if (k <= 0) return base; return '#' + new THREE.Color(base).lerp(new THREE.Color(0xeef3f6), 0.85 * k).getHexString(); };
 const LEAF = { 0: ['#d9a032', '#c8642a', '#b9452a', '#a8b040', '#e0b84a'], 1: ['#8a6a3a', '#7a5a32', '#6e5a3a'], 2: ['#b8b4a8', '#a89c88'], 3: ['#7a6a5c', '#6a5c50'], 4: ['#5a9a3c', '#4c8a32', '#6aa848', '#3e7a2c'], 5: ['#a8d468', '#94c45a', '#f2e8ec', '#b8dc70'] };
 const CONIFER = { 0: '#2f5a36', 1: '#2c5232', 2: '#6a8a7a', 3: '#9fb4b2', 4: '#2e6234', 5: '#346a3a' };
+// ---------- деревья-спрайты, как в версии v16 (19.12, Илья: «вот такой лес точно топ, только разрешение поднять») ----------
+// Крона каждой породы и сезона рисуется стопкой из 16 срезов (как в 2D-версии), под три угла взгляда, в 112 px вместо 64.
+// В сцене дерево — карточка, повёрнутая к камере, с опорой у корня; между углами взгляда плавный переход в шейдере.
+// Тени дают прежние угловатые деревья рядом с машиной: их не видно (цвет и глубина не пишутся), но в карту теней они попадают.
+const SPR = { S: 128, bins: [0.3, 0.55, 0.8], cw: 0, ch: 0, ab: 0, W: 0, H: 0, tex: null, slot: new Map(), track: null, mat: null, U: null };
+function sprDraw(q, x0, y0, t, e) {
+  const S = SPR.S, se = Math.sin(e), ce = Math.cos(e), sh = treeShape(t), ax = x0 + SPR.cw / 2, ay = y0 + SPR.ch - SPR.ab, spr = t.spr;
+  const tmp = sprDraw.tmp || (sprDraw.tmp = document.createElement('canvas')); tmp.width = tmp.height = S; const tq = tmp.getContext('2d');
+  if (sh.z0 > 0.05) { q.strokeStyle = t.type === 1 ? '#d8d2c4' : '#4a3626'; q.lineWidth = Math.max(1.5, S * 0.05); q.lineCap = 'round'; q.beginPath(); q.moveTo(ax, ay); q.lineTo(ax, ay - sh.Hn * 0.8 * ce * S); q.stroke(); }
+  const N = 16;
+  for (let i = 0; i < N; i++) { const u = i / (N - 1), z = sh.z0 + (sh.Hn - sh.z0) * u, r = Math.max(0.05, sh.prof(u)) * 0.525;
+    tq.globalCompositeOperation = 'copy'; tq.drawImage(spr.img, 0, 0, S, S); tq.globalCompositeOperation = 'source-atop'; tq.fillStyle = `rgba(0,0,0,${(1 - u) * 0.45})`; tq.fillRect(0, 0, S, S);
+    if (u > 0.7) { tq.fillStyle = `rgba(255,250,220,${(u - 0.7) * 0.25})`; tq.fillRect(0, 0, S, S); }
+    const dw = 2 * r * S; q.save(); q.translate(ax, ay - z * ce * S); q.scale(1, se); q.rotate(i * 0.9); q.drawImage(tmp, -dw / 2, -dw / 2, dw, dw); q.restore(); }
+}
+function sprAtlas() {
+  if (SPR.track === TRACK) return; SPR.track = TRACK; ensureEnv();
+  const S = SPR.S; SPR.cw = Math.ceil(S * 1.05) + 8; let above = 0, below = 0;
+  for (const e of SPR.bins) { const se = Math.sin(e), ce = Math.cos(e); below = Math.max(below, 4 + S * se * 0.52 + S * se * 0.53); above = Math.max(above, S * (2.18 * ce + se * 0.53) + 6); }
+  SPR.ab = Math.ceil(below); SPR.ch = Math.ceil(above + below);
+  const sis = [...new Set(STG)], combos = []; for (let type = 0; type < 4; type++) for (const si of sis) for (let v = 0; v < 3; v++) for (const kind of (type === 1 || type === 2 ? [1, 2] : [1])) combos.push({ type, si, v, kind });
+  const perRow = Math.max(1, Math.floor(4096 / (SPR.cw * 3))), rows = Math.ceil(combos.length / perRow);
+  const cv = document.createElement('canvas'); cv.width = SPR.W = perRow * SPR.cw * 3; cv.height = SPR.H = rows * SPR.ch; const q = cv.getContext('2d'); SPR.slot.clear();
+  combos.forEach((c, k) => { const col = k % perRow, row = Math.floor(k / perRow), t = { type: c.type, kind: c.kind, spr: TENV.trees[c.type][c.si][c.v] };
+    SPR.bins.forEach((e, b) => sprDraw(q, (col * 3 + b) * SPR.cw, row * SPR.ch, t, e));
+    SPR.slot.set(c.type + ':' + c.si + ':' + c.v + ':' + c.kind, [col * 3 * SPR.cw / SPR.W, 1 - (row + 1) * SPR.ch / SPR.H]); });
+  if (SPR.tex) SPR.tex.dispose(); SPR.tex = new THREE.CanvasTexture(cv); SPR.tex.colorSpace = THREE.SRGBColorSpace; SPR.tex.anisotropy = 4;
+  if (SPR.mat) { SPR.mat.map = SPR.tex; SPR.soft.map = SPR.tex; SPR.soft.needsUpdate = true; SPR.U.uCell.value.set(SPR.cw / SPR.W, SPR.ch / SPR.H); SPR.U.uPx.value.set(SPR.cw, SPR.ch); SPR.U.uAb.value = SPR.ab; SPR.mat.needsUpdate = true; }
+  GLX.stats.sprAtlas = SPR.W + '×' + SPR.H;
+}
+function sprMaterial() {
+  if (SPR.mat) return SPR.mat;
+  SPR.U = { uCell: { value: new THREE.Vector2(SPR.cw / SPR.W, SPR.ch / SPR.H) }, uPx: { value: new THREE.Vector2(SPR.cw, SPR.ch) }, uAb: { value: SPR.ab }, uBins: { value: new THREE.Vector2(SPR.bins[0], SPR.bins[1] - SPR.bins[0]) } };
+  const m = new THREE.MeshBasicMaterial({ map: SPR.tex, alphaTest: 0.42, side: THREE.DoubleSide, fog: true });
+  m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, SPR.U);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aBase; attribute float aSz; attribute vec2 aUV; uniform vec2 uCell; uniform vec2 uPx; uniform float uAb; uniform vec2 uBins; varying vec2 vS0; varying vec2 vS1; varying float vSw; varying float vFade;')
+      .replace('#include <project_vertex>', `vec4 mvPosition = viewMatrix * vec4(aBase, 1.0);
+        mvPosition.xy += vec2(position.x * uPx.x, (position.y + 0.5) * uPx.y - uAb) * aSz;
+        gl_Position = projectionMatrix * mvPosition;
+        float hN = aSz * uPx.y * projectionMatrix[1][1] / max(1.0, -mvPosition.z); vFade = clamp((2.6 - hN) / 0.6, 0.0, 1.0);   // тает только дерево, влезшее в камеру (выше экрана); раньше таял лес при подъезде — Илье не понравилось 19.12
+        float el = atan(cameraPosition.y - aBase.y, length(cameraPosition.xz - aBase.xz)), fb = clamp((el - uBins.x) / uBins.y, 0.0, 2.0), b0 = min(floor(fb), 1.0);
+        vSw = fb - b0; vec2 cu = vec2(position.x + 0.5, position.y + 0.5);
+        vS0 = aUV + vec2((b0 + cu.x) * uCell.x, cu.y * uCell.y); vS1 = aUV + vec2((b0 + 1.0 + cu.x) * uCell.x, cu.y * uCell.y);`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vS0; varying vec2 vS1; varying float vSw; varying float vFade; uniform float uSoft;')
+      .replace('#include <map_fragment>', 'diffuseColor *= mix(texture2D(map, vS0), texture2D(map, vS1), vSw); diffuseColor.a *= vFade; if (uSoft > 0.5 ? (diffuseColor.a >= 0.6 || diffuseColor.a < 0.02) : diffuseColor.a < 0.6) discard;'); };
+  m.customProgramCacheKey = () => 'sprTrees';
+  // второй проход — мягкие края кроны полупрозрачными: с одним жёстким порогом края были рваными, с серой бахромой (скрин Ильи 19.12)
+  SPR.soft = m.clone(); SPR.soft.alphaTest = 0; SPR.soft.transparent = true; SPR.soft.depthWrite = false; SPR.soft.onBeforeCompile = (sh) => { m.onBeforeCompile(sh); sh.uniforms.uSoft = { value: 1 }; }; SPR.soft.customProgramCacheKey = () => 'sprTreesSoft';
+  m.alphaTest = 0; const ob = m.onBeforeCompile; m.onBeforeCompile = (sh) => { ob(sh); sh.uniforms.uSoft = { value: 0 }; };
+  return (SPR.mat = m);
+}
+function sprMesh(list) {
+  const n = list.length; if (!n) return null; const base = new THREE.PlaneGeometry(1, 1), g = new THREE.InstancedBufferGeometry();
+  g.index = base.index; g.setAttribute('position', base.attributes.position); g.setAttribute('uv', base.attributes.uv);
+  const aB = new Float32Array(n * 3), aS = new Float32Array(n), aU = new Float32Array(n * 2); let x0 = 1e9, x1 = -1e9, s0 = 1e9, s1 = -1e9;
+  list.forEach((t, i) => { const v = Math.max(0, TENV.trees[t.type][t.si].indexOf(t.spr)), sl = SPR.slot.get(t.type + ':' + t.si + ':' + v + ':' + (t.kind === 2 ? 2 : 1)) || [0, 0];
+    aB.set([t.X, 0, -t.s], i * 3); aS[i] = t.size * 1.1 * 1.2 / SPR.S;   /* крупнее на 20%: в v16 деревья читались выше машины */ aU.set(sl, i * 2); x0 = Math.min(x0, t.X); x1 = Math.max(x1, t.X); s0 = Math.min(s0, t.s); s1 = Math.max(s1, t.s); });
+  g.setAttribute('aBase', new THREE.InstancedBufferAttribute(aB, 3)); g.setAttribute('aSz', new THREE.InstancedBufferAttribute(aS, 1)); g.setAttribute('aUV', new THREE.InstancedBufferAttribute(aU, 2)); g.instanceCount = n;
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3((x0 + x1) / 2, 6, -(s0 + s1) / 2), Math.hypot(x1 - x0, s1 - s0) / 2 + 16);
+  const m = new THREE.Mesh(g, sprMaterial()), ms = new THREE.Mesh(g, SPR.soft); ms.renderOrder = 2; m.add(ms); m.userData.lod = 2; m.renderOrder = 1; m.dispose = () => g.dispose(); return m;
+}
 // wide: деревья дальше 30 м от дороги (до 150 м), только упрощённые и без тени — чтобы на пологой камере лес не обрывался по бокам
 function buildChunk(ci, wide = false) {
   const c0 = ci * CHUNK, c1 = c0 + CHUNK, mid = c0 + CHUNK / 2, cX = cx(Math.max(0, Math.min(TRACK_LEN, mid)));
@@ -470,10 +531,10 @@ function buildChunk(ci, wide = false) {
     tmpP.set(t.X, cy, -t.s); tmpS.set(cr, cr * (birch ? 1.35 : 1.05), cr); tmpM.compose(tmpP, tmpQ, tmpS); crownIM.setMatrixAt(nc, tmpM);
     crownIM.setColorAt(nc, tmpC.set(col).offsetHSL(0, 0, (r - 0.5) * 0.08)); nc++;
   }
-  const ch = { ci, meshes: [] };
+  const ch = { ci, meshes: [] }; sprAtlas(); { const sm = sprMesh(list.filter(t => t.s >= c0 && t.s < c1).slice(0, TREE_MAX)); if (sm) { scene.add(sm); ch.meshes.push(sm); } }
   for (const [k, geo, m] of [['trunk', TG.trunkG, TG.trunkM], ['crown', TG.crownG, TG.crownM], ['cone', TG.coneG, TG.coneM], ['branch', TG.branchG, TG.branchM]]) {
     const arr = bufs[k].filter(Boolean); if (!arr.length) continue;
-    for (const lod of wide ? [2] : [0, 1, 3]) { const im = new THREE.InstancedMesh(lod >= 2 ? TG.lo2[k] : lod ? TG.lo[k] : geo, m, arr.length); im.userData.lod = lod;
+    for (const lod of wide ? [] : [0]) {   /* угловатые деревья остались только для теней рядом с машиной */ const im = new THREE.InstancedMesh(lod >= 2 ? TG.lo2[k] : lod ? TG.lo[k] : geo, m, arr.length); im.userData.lod = lod;
       arr.forEach(([mm, cc], i) => { im.setMatrixAt(i, mm); if (cc) im.setColorAt(i, cc); }); im.computeBoundingSphere(); im.castShadow = !lod; im.receiveShadow = !lod; im.visible = !!lod; scene.add(im); ch.meshes.push(im); } }
   ch.n = bufs.trunk.filter(Boolean).length; return ch;
 }
@@ -562,6 +623,140 @@ function facade(wg, lx, lz, y0, floors, fh, sides) {   // окна панеля�
 }
 function place(g, o, yawExtra = 0) { const X = objX(o), yaw = objYaw(o); g.rotateY(-yaw - yawExtra); g.translate(X, 0, -o.s); return g; }
 let staticMatC = null; const staticMat = () => staticMatC || (staticMatC = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.02, flatShading: false }));
+// ---------- декор у трассы (top_decor.js): стога, пастбища, камыш, скалы, валуны, брёвна, болото, ж/д, ЛЭП, остановки, церковь, техника ----------
+function dPrep(g, col) { if (g.index) g = g.toNonIndexed(); return paintG(g, col); }
+function dCyl(geos, rT, rB, h, x, y, z, col, seg = 8) { const g = dPrep(new THREE.CylinderGeometry(rT, rB, h, seg), col); g.translate(x, y + h / 2, z); geos.push(g); return g; }
+// балка между двумя точками (для решётчатых опор и вышек)
+function dBeam(geos, a, b, t, col) { const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), L = d.length(); const g = dPrep(new THREE.BoxGeometry(t, L, t), col);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); geos.push(g); }
+// раскраска по вершинам: fn(x, y, z, nx, ny, nz) -> цвет
+function dPaintBy(g, fn) { const p = g.attributes.position, n = g.attributes.normal, a = new Float32Array(p.count * 3), c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) { c.set(fn(p.getX(i), p.getY(i), p.getZ(i), n.getX(i), n.getY(i), n.getZ(i))); a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(a, 3)); if (g.attributes.uv) g.deleteAttribute('uv'); return g; }
+// неровный камень: икосаэдр со сдвинутыми вершинами (одинаковые точки сдвигаются одинаково, щелей нет)
+function dRock(sx, sy, sz, seed, det = 0) { const g = new THREE.IcosahedronGeometry(1, det).toNonIndexed(), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.78 + 0.4 * hash(x * 3.1 + y * 5.7 + z * 7.3 + seed * 13); p.setXYZ(i, x * k * sx, Math.max(-0.15, y) * k * sy, z * k * sz); }
+  g.computeVertexNormals(); return g; }
+const dSnowy = (s) => seasonAt(s) >= 1.6;
+function decorGeo(o) {
+  const geos = [], snow = dSnowy(o.s), sd = o.seed || 0, lk = lookHere(o.s);
+  const wood = '#6e5238', grass = lk === 4 ? '#6a8a34' : lk === 5 ? '#7a9a44' : lk === 0 ? '#8a8a3a' : '#7a7448';
+  if (o.t === 'stog') { const r = o.w / 2, g = new THREE.SphereGeometry(1, 12, 7, 0, Math.PI * 2, 0, Math.PI / 2).toNonIndexed(); g.scale(r, o.h, r);
+    const hay = lk === 5 ? '#8a7c5a' : lk === 4 ? '#c8a650' : '#a89058'; dPaintBy(g, (x, y) => snow && y > o.h * 0.55 ? '#eef2f4' : y < 0.4 ? '#6a5a3a' : hay); geos.push(g);
+    dBeam(geos, [0, o.h * 0.8, 0], [0, o.h + 0.6, 0], 0.08, '#5a4630'); }
+  else if (o.t === 'roll') { const g = dPrep(new THREE.CylinderGeometry(0.75, 0.75, 1.4, 12), '#c8aa58'); g.rotateZ(Math.PI / 2); g.translate(0, 0.75, 0);
+    dPaintBy(g, (x, y, z, nx) => Math.abs(nx) > 0.9 ? '#dcc278' : snow && y > 1.2 ? '#eef2f4' : lk === 5 ? '#8a7c5a' : '#c8aa58'); geos.push(g); }
+  else if (o.t === 'pfence') { const along = o.w > o.l, L = Math.max(o.w, o.l), col = o.metal ? '#3a3e44' : wood, n = Math.max(1, Math.round(L / 2.5));
+    for (let i = 0; i <= n; i++) { const t = -L / 2 + L * i / n; boxC(geos, o.metal ? 0.06 : 0.12, o.h, o.metal ? 0.06 : 0.12, along ? 0 : t, o.h / 2, along ? t : 0, col); }
+    for (const y of o.metal ? [o.h * 0.9, o.h * 0.25] : [o.h * 0.85, o.h * 0.45]) boxC(geos, along ? 0.06 : L, o.metal ? 0.04 : 0.1, along ? L : 0.06, 0, y, 0, col);
+    if (o.metal) for (let t = -L / 2; t < L / 2; t += 0.18) boxC(geos, 0.025, o.h * 0.7, 0.025, along ? 0 : t, o.h * 0.57, along ? t : 0, col); }
+  else if (o.t === 'animal') { const L = o.w, Wd = o.l, Hh = o.h, cow = o.sp === 'cow', horse = o.sp === 'horse', col = o.col, legH = Hh * (horse ? 0.5 : 0.42);
+    boxC(geos, Wd, Hh - legH - (horse ? 0.15 : 0), L * 0.72, 0, legH + (Hh - legH) / 2 - 0.05, 0, col);
+    for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) boxC(geos, Wd * 0.2, legH, Wd * 0.2, x * Wd * 0.3, legH / 2, z * L * 0.28, cow && col === '#f0ece4' ? '#d8d2c8' : col);
+    if (horse) { dBeam(geos, [0, Hh * 0.78, -L * 0.3], [0, Hh * 1.05, -L * 0.45], 0.3, col); boxC(geos, 0.26, 0.28, 0.6, 0, Hh * 1.0, -L * 0.6, col); }
+    else { boxC(geos, Wd * 0.55, Hh * 0.32, L * 0.24, 0, Hh * 0.72, -L * 0.46, cow ? col : '#e8e4dc'); if (cow && col === '#f0ece4') boxC(geos, Wd * 1.02, Hh * 0.25, L * 0.25, 0, Hh * 0.7, L * 0.1, '#2a2420'); }
+    if (o.sp === 'goat') for (const x of [-1, 1]) dBeam(geos, [x * 0.08, Hh * 0.9, -L * 0.5], [x * 0.12, Hh * 1.12, -L * 0.42], 0.04, '#8a7a60'); }
+  else if (o.t === 'reed') { const n = 5 + Math.floor(sd * 5), dry = lk !== 4 && lk !== 5;
+    for (let i = 0; i < n; i++) { const a = hash(sd * 50 + i) * 6.28, rr = hash(sd * 70 + i * 3) * o.l * 0.5, x = Math.cos(a) * rr, z = Math.sin(a) * rr * o.w / o.l, h = o.h * (0.7 + 0.5 * hash(i + sd * 9));
+      dBeam(geos, [x, 0, z], [x + 0.08 * Math.cos(a), h, z + 0.08 * Math.sin(a)], 0.04, snow ? '#b8a878' : dry ? '#a89058' : '#5a7a2a'); if (i % 2 === 0) dCyl(geos, 0.05, 0.05, 0.22, x + 0.07 * Math.cos(a), h - 0.25, z + 0.07 * Math.sin(a), '#5a3a22', 5); } }
+  else if (o.t === 'cliff') { const g = dRock(o.l / 2, o.h, o.w / 2, sd, 1), face = o.face;
+    dPaintBy(g, (x, y, z, nx, ny) => snow && ny > 0.55 ? '#eef2f4' : ny > 0.6 ? grass : x * face > 0 && ny < 0.5 ? (hash(x * 3 + y * 7) > 0.5 ? '#8a8680' : '#76726a') : ny > 0.3 ? grass : '#6a5a44'); geos.push(g); }
+  else if (o.t === 'rock') { const g = dRock(o.w / 2, o.h, o.l / 2, sd); g.rotateY(o.rot || 0); const base = hash(sd * 9) > 0.5 ? '#8c8a84' : '#7a766e';
+    dPaintBy(g, (x, y, z, nx, ny) => snow && ny > 0.6 ? '#eef2f4' : ny < -0.2 ? '#5a5650' : (lk === 5 || lk === 4) && ny > 0.8 && hash(x * 9 + z * 7) > 0.6 ? '#6a7a3a' : base); geos.push(g); }
+  else if (o.t === 'log') { const g = dPrep(new THREE.CylinderGeometry(o.rr, o.rr * 1.1, o.w, 9), '#5a4632'); g.rotateX(Math.PI / 2); g.translate(0, o.rr, 0);
+    dPaintBy(g, (x, y, z, nx, ny, nz) => Math.abs(nz) > 0.9 ? '#b0905e' : snow && ny > 0.6 ? '#e8eef0' : '#5a4632'); geos.push(g);
+    for (let i = 0; i < 3; i++) { const z = (hash(sd * 30 + i) - 0.5) * o.w * 0.7, sgn = i % 2 ? 1 : -1; dBeam(geos, [0, o.rr, z], [sgn * 0.9, o.rr + 0.5, z - 0.4], 0.07, '#4a3a2a'); } }
+  else if (o.t === 'stump') { const g = dPrep(new THREE.CylinderGeometry(0.32, 0.42, o.h, 9), '#5a4632'); g.translate(0, o.h / 2, 0); dPaintBy(g, (x, y, z, nx, ny) => ny > 0.9 ? (snow ? '#eef2f4' : '#b0905e') : '#5a4632'); geos.push(g); }
+  else if (o.t === 'hummock') { const g = new THREE.SphereGeometry(1, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2).toNonIndexed(); g.scale(o.w / 2, o.h, o.l / 2); paintG(g, snow ? '#e6ecef' : lk === 4 || lk === 5 ? '#5e7a2e' : '#7a6a34'); geos.push(g); }
+  else if (o.t === 'deadtree') { const col = '#7a746a'; dBeam(geos, [0, 0, 0], [0.2, o.h, 0.1], 0.26, col);
+    for (let i = 0; i < 4; i++) { const y = o.h * (0.45 + 0.13 * i), a = hash(sd * 40 + i) * 6.28; dBeam(geos, [0.2 * y / o.h, y, 0.1 * y / o.h], [Math.cos(a) * 1.6, y + 0.9, Math.sin(a) * 1.6], 0.09, col); } }
+  else if (o.t === 'overpass') { const H = o.h, L = o.l, conc = '#a8a8a2';
+    boxC(geos, L, 0.9, o.w, 0, H + 0.45, 0, conc); boxC(geos, L, 0.25, o.w * 0.92, 0, H - 0.12, 0, '#8a8a84');
+    for (const z of [-o.w / 2 + 0.2, o.w / 2 - 0.2]) boxC(geos, L, 0.9, 0.25, 0, H + 1.35, z, conc);
+    boxC(geos, L, 0.18, 3.2, 0, H + 0.99, 0, '#7c7870'); for (const z of [-0.76, 0.76]) boxC(geos, L, 0.12, 0.08, 0, H + 1.14, z, '#5a5048'); }
+  else if (o.t === 'pier') { boxC(geos, o.l, o.h, o.w, 0, o.h / 2, 0, '#9a9a94'); boxC(geos, o.l + 0.3, 0.3, o.w + 0.3, 0, o.h - 0.15, 0, '#b0b0aa'); }
+  else if (o.t === 'embank') { const g = new THREE.BoxGeometry(o.l, o.h, 4, 1, 1, 1).toNonIndexed(), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) if (p.getY(i) < 0) p.setZ(i, p.getZ(i) * o.w / 4); g.translate(0, o.h / 2, 0); g.computeVertexNormals();
+    dPaintBy(g, (x, y, z, nx, ny) => y > o.h - 0.05 ? '#7c7870' : snow ? '#e8eef2' : grass); geos.push(g);
+    for (const z of [-0.76, 0.76]) boxC(geos, o.l, 0.12, 0.08, 0, o.h + 0.1, z, '#5a5048'); for (let x = -o.l / 2; x < o.l / 2; x += 0.62) boxC(geos, 0.22, 0.06, 2.4, x, o.h + 0.02, 0, '#4a3a2a'); }
+  else if (o.t === 'barrier') { boxC(geos, 0.3, o.h, 0.3, 0, o.h / 2, 0, '#e8e8e4'); boxC(geos, 0.5, 0.5, 0.5, 0, o.h - 0.1, 0, '#c8c8c4');
+    for (let k = 0, n = Math.ceil(o.arm); k < n; k++) boxC(geos, 0.12, Math.min(1, o.arm - k), 0.12, 0.15, o.h + 0.3 + k + Math.min(1, o.arm - k) / 2, 0, k % 2 ? '#e8e8e4' : '#c82a1e'); }
+  else if (o.t === 'xsign') { boxC(geos, 0.1, o.h, 0.1, 0, o.h / 2, 0, '#9aa1a8'); for (const a of [0.7, -0.7]) { const g = dPrep(new THREE.BoxGeometry(1.4, 0.22, 0.04), '#f0f0ec'); g.rotateZ(a); g.translate(0, o.h - 0.5, 0.06); geos.push(g); const r = dPrep(new THREE.BoxGeometry(0.5, 0.23, 0.05), '#c82a1e'); r.rotateZ(a); r.translate(0, o.h - 0.5, 0.065); geos.push(r); } }
+  else if (o.t === 'pylon') { const H = o.h, b = 2.1, t = 0.6, col = '#8a9096';
+    for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) dBeam(geos, [x * b, 0, z * b], [x * t, H - 2, z * t], 0.16, col);
+    for (let y = 3; y < H - 3; y += 3.4) { const k = b - (b - t) * y / (H - 2), k2 = b - (b - t) * (y + 3.4) / (H - 2); for (const [x1, z1, x2, z2] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) dBeam(geos, [x1 * k, y, z1 * k], [x2 * k2, y + 3.4, z2 * k2], 0.07, col); }
+    for (const y of [H - 3, H - 0.4]) dBeam(geos, [0, y, -4.2], [0, y, 4.2], 0.22, col); dBeam(geos, [0, H - 2, 0], [0, H + 1.2, 0], 0.18, col);
+    for (const z of [-3.2, 0, 3.2]) boxC(geos, 0.14, 0.9, 0.14, 0, H - 3.5, z, '#d8d8d0'); }
+  else if (o.t === 'wpole') { dCyl(geos, 0.1, 0.14, o.h, 0, 0, 0, '#5a4636', 6); boxC(geos, 1.3, 0.1, 0.1, 0, o.h - 0.4, 0, '#5a4636'); for (const x of [-0.3, 0.3]) boxC(geos, 0.07, 0.16, 0.07, x, o.h - 0.25, 0, '#e8e8e0'); }
+  else if (o.t === 'tower') { const H = o.h, col = '#a8acb0';
+    for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) dBeam(geos, [x * 1.4, 0, z * 1.4], [x * 0.35, H, z * 0.35], 0.14, (x + z) % 2 ? col : col);
+    for (let y = 2.5; y < H; y += 2.8) { const k = 1.4 - 1.05 * y / H; boxC(geos, k * 2, 0.07, 0.07, 0, y, k, col); boxC(geos, k * 2, 0.07, 0.07, 0, y, -k, col); boxC(geos, 0.07, 0.07, k * 2, k, y, 0, col); boxC(geos, 0.07, 0.07, k * 2, -k, y, 0, col); }
+    for (let y = H - 8; y < H; y += 2) boxC(geos, 0.8, 1, 0.8, 0, y + 0.5, 0, (Math.round(y / 2) % 2) ? '#e8e8e4' : '#c82a1e');
+    for (const [x, z] of [[0.6, 0], [-0.6, 0], [0, 0.6]]) boxC(geos, 0.3, 1.6, 0.12, x, H - 2.5, z, '#d8dcdf'); }
+  else if (o.t === 'well') { for (const [x, z, lx, lz] of [[0, -0.6, 1.4, 0.2], [0, 0.6, 1.4, 0.2], [-0.6, 0, 0.2, 1.4], [0.6, 0, 0.2, 1.4]]) boxC(geos, lx, 0.8, lz, x, 0.4, z, wood);
+    for (const z of [-0.6, 0.6]) boxC(geos, 0.12, 2.1, 0.12, 0, 1.05, z, wood); gable(geos, 1.0, 1.6, 2.0, 0.5, true, snow ? '#e8eef2' : '#5a4a3a'); dCyl(geos, 0.08, 0.08, 1.3, 0, 1.55, 0, '#4a3a2a', 6); }
+  else if (o.t === 'pump') { boxC(geos, 0.22, o.h, 0.22, 0, o.h / 2, 0, '#2a5a8a'); boxC(geos, 0.5, 0.1, 0.12, -0.25, o.h - 0.35, 0, '#2a5a8a'); dBeam(geos, [0.1, o.h, 0], [0.5, o.h + 0.3, 0], 0.06, '#2a2a2a'); }
+  else if (o.t === 'shelter') { const sg = o.side; boxC(geos, 1.8, 0.12, o.w + 0.4, 0, o.h, 0, '#5a6a7a'); boxC(geos, 0.06, o.h - 0.3, o.w, sg * 0.75, (o.h - 0.3) / 2 + 0.2, 0, '#9ab4c8');
+    for (const z of [-o.w / 2, o.w / 2]) { boxC(geos, 1.5, o.h - 0.3, 0.06, sg * 0.05, (o.h - 0.3) / 2 + 0.2, z, '#9ab4c8'); boxC(geos, 0.1, o.h, 0.1, -sg * 0.75, o.h / 2, z, '#5a6a7a'); }
+    boxC(geos, 0.45, 0.08, o.w - 0.6, sg * 0.4, 0.48, 0, wood); }
+  else if (o.t === 'busign') { boxC(geos, 0.08, o.h, 0.08, 0, o.h / 2, 0, '#9aa1a8'); boxC(geos, 0.05, 0.6, 0.6, 0, o.h - 0.3, 0, '#1e5aa8'); boxC(geos, 0.06, 0.3, 0.38, 0, o.h - 0.3, 0, '#f0f0ec'); }
+  else if (o.t === 'church') { const wall = '#ece8e0', roof = snow ? '#e8eef2' : '#4a6a5a', sg = o.side;
+    boxC(geos, o.l, o.h, o.w, 0, o.h / 2, 0, wall); gable(geos, o.l, o.w, o.h, 2.2, true, roof);
+    const apse = dPrep(new THREE.CylinderGeometry(o.l * 0.38, o.l * 0.38, o.h * 0.75, 12, 1, false, 0, Math.PI), wall); apse.rotateY(Math.PI / 2); apse.translate(0, o.h * 0.375, -o.w / 2); geos.push(apse);
+    const onion = (x, y, z, r, col) => { dCyl(geos, r * 0.75, r * 0.75, r * 1.4, x, y, z, wall, 10); const g = new THREE.SphereGeometry(r, 12, 8).toNonIndexed(); g.scale(1, 1.15, 1); g.translate(x, y + r * 1.4 + r * 0.9, z); paintG(g, col); geos.push(g);
+      const c2 = dPrep(new THREE.ConeGeometry(r * 0.45, r * 1.1, 10), col); c2.translate(x, y + r * 1.4 + r * 2.4, z); geos.push(c2); boxC(geos, 0.08, r * 1.3, 0.08, x, y + r * 1.4 + r * 3.4, z, '#d8b040'); boxC(geos, 0.5, 0.07, 0.07, x, y + r * 1.4 + r * 3.6, z, '#d8b040'); };
+    onion(0, o.h + 1.4, -o.w * 0.1, 1.6, o.dome);
+    boxC(geos, 3.2, o.h + 6, 3.2, 0, (o.h + 6) / 2, o.w / 2 + 1.6, wall); for (const y of [o.h + 3.5]) for (const [x, z] of [[0, 1.62], [1.62, 0], [-1.62, 0]]) boxC(geos, z ? 0.9 : 0.05, 1.3, z ? 0.05 : 0.9, x, y, o.w / 2 + 1.6 + z, '#3a3a3a');
+    onion(0, o.h + 6, o.w / 2 + 1.6, 0.9, o.dome);
+    for (const x of [-o.l / 2 - 0.02, o.l / 2 + 0.02]) for (const z of [-2.4, 0, 2.4]) boxC(geos, 0.05, 1.6, 0.7, x, o.h * 0.55, z, '#3a4048'); }
+  else if (o.t === 'cemetery') { for (let z = -o.w / 2 + 1.2; z < o.w / 2 - 0.8; z += 2.2) for (let x = -o.l / 2 + 1.5; x < o.l / 2 - 1; x += 2) { if (hash(x * 3 + z * 7 + sd * 11) < 0.25) continue; const c = hash(x + z * 5) > 0.5 ? '#3a3632' : '#5a5a5e';
+    boxC(geos, 0.08, 1.1, 0.08, x, 0.55, z, c); boxC(geos, 0.5, 0.07, 0.07, x, 0.85, z, c); boxC(geos, 0.7, 0.15, 1.4, x, 0.07, z + 0.8, snow ? '#e8eef2' : '#5a5038'); } }
+  else if (o.t === 'tractor') { const rust = hash(sd * 3) > 0.5 ? '#8a4a2a' : '#7a5a3a', wheel = '#2a2a2a';
+    boxC(geos, 1.1, 1.0, 2.2, 0, 1.2, -0.7, rust); boxC(geos, 1.3, 1.3, 1.3, 0, 2.0, 0.9, '#6a3a22'); boxC(geos, 1.32, 0.7, 1.0, 0, 2.2, 0.9, '#2a3034');
+    for (const x of [-0.85, 0.85]) { const g = dPrep(new THREE.CylinderGeometry(0.8, 0.8, 0.45, 12), wheel); g.rotateZ(Math.PI / 2); g.translate(x, 0.7, 1.0); geos.push(g); const f = dPrep(new THREE.CylinderGeometry(0.45, 0.45, 0.3, 10), wheel); f.rotateZ(Math.PI / 2); f.translate(x * 0.85, 0.35, -1.4); geos.push(f); }
+    dBeam(geos, [0.3, 1.7, -1.3], [0.3, 2.6, -1.3], 0.12, '#3a3a3a'); }
+  else if (o.t === 'rustbus') { const rust = '#7a5a3a'; boxC(geos, o.l, o.h - 0.4, o.w, 0, (o.h - 0.4) / 2 + 0.25, 0, rust); boxC(geos, o.l + 0.04, 0.8, o.w - 1.6, 0, o.h - 0.9, 0.2, '#2a2e30');
+    boxC(geos, o.l * 0.9, 0.15, o.w * 0.95, 0, o.h - 0.1, 0, '#6a4a2e'); for (let z = -o.w / 2 + 1; z < o.w / 2; z += 1.6) boxC(geos, o.l + 0.06, 0.5, 0.25, 0, 0.9, z, hash(z + sd) > 0.5 ? '#8a5a32' : '#5a4028'); }
+  if (!geos.length) return null;
+  const g = mergeGeometries(geos, false); return place(g, o, o.rot || 0);
+}
+// провода: цепная линия между опорами, тонкими линиями
+function decorWires(D) {
+  const pos = [];
+  for (const w of D.items) { if (w.t !== 'wires') continue; const P = w.pts.map(o => new THREE.Vector3(objX(o), 0, -o.s));
+    for (let i = 0; i + 1 < P.length; i++) { const a = P[i], b = P[i + 1], dir = new THREE.Vector3().subVectors(b, a); dir.y = 0; dir.normalize(); const perp = new THREE.Vector3(-dir.z, 0, dir.x);
+      for (let k = 0; k < w.n; k++) { const off = (k - (w.n - 1) / 2) * w.gap; let prev = null;
+        for (let t = 0; t <= 1.0001; t += 1 / 14) { const p = new THREE.Vector3().lerpVectors(a, b, t).addScaledVector(perp, off); p.y = w.hgt - w.sag * 4 * t * (1 - t); if (prev) pos.push(prev.x, prev.y, prev.z, p.x, p.y, p.z); prev = p; } } } }
+  if (!pos.length) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x2a2c30, transparent: true, opacity: 0.85 }));
+}
+// посевы: объёмная полоса с текстурой сверху и стеблями сбоку, вдоль поля по изгибу дороги
+let cropMats = null;
+function cropMaterials() {
+  if (cropMats) return cropMats; const T = decorTextures(), mk = (img) => { const t = new THREE.CanvasTexture(img); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 }); };
+  const side = (base, stalk, top) => { const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d'); x.fillStyle = base; x.fillRect(0, 0, 256, 128);
+    for (let i = 0; i < 140; i++) { x.fillStyle = stalk[i % stalk.length]; x.fillRect(hash(i * 1.3) * 256, 20 + hash(i * 2.1) * 30, 2 + hash(i) * 2, 110); }
+    for (let i = 0; i < 90; i++) { x.fillStyle = top[i % top.length]; x.beginPath(); x.ellipse(hash(i * 4.7) * 256, 10 + hash(i * 3.3) * 40, 6 + hash(i) * 8, 4 + hash(i * 2) * 5, 0, 0, 7); x.fill(); } return c; };
+  cropMats = { sunflower: [mk(T.sunflower), mk(side('#2e4a18', ['#4e7a26', '#3a5a1c'], ['#4e6a26', '#f2c21a', '#e8b010']))], sunflowerDry: [mk(T.sunflowerDry), mk(side('#3a2e1c', ['#6a5432', '#5a4628'], ['#4a3a20', '#2e2416']))],
+    corn: [mk(T.corn), mk(side('#2a4a18', ['#5a8a2e', '#3c6420'], ['#4a7428', '#6a9a3a']))], cornDry: [mk(T.cornDry), mk(side('#7a6a3a', ['#b8a060', '#9a8448'], ['#c8b070', '#a08a4c']))] };
+  return cropMats;
+}
+function decorCrops(D, group) {
+  for (const q of D.decals) { if (q.t !== 'crop') continue;
+    for (let a = q.s0; a < q.s1;) { const st = cropStage(a); let b = a; while (b < q.s1 && cropStage(b) === st) b += 2; b = Math.min(b, q.s1); if (st) {
+      const key = q.type === 'corn' ? (st === 'summer' ? 'corn' : 'cornDry') : (st === 'summer' ? 'sunflower' : 'sunflowerDry'), M = cropMaterials()[key], H = q.type === 'corn' ? (st === 'summer' ? 2.3 : 2.0) : (st === 'summer' ? 1.7 : 1.4);
+      const top = [], tuv = [], sid = [], suv = [], sg = q.side, X = (s, d) => cx(s) + sg * d;
+      const dA = (s) => fieldStart(s, sg) + 1.5, dB = (s) => Math.min(forestEdge(s, sg) - 4, fieldStart(s, sg) + 80);
+      const quad = (arr, uv, p, u) => { for (const i of [0, 1, 2, 0, 2, 3]) { arr.push(...p[i]); uv.push(...u[i]); } };
+      for (let s = a; s < b; s += 3) { const s2 = Math.min(b, s + 3), P = (ss, d, y) => [X(ss, d), y, -ss];
+        const pa = P(s, dA(s), H), pb = P(s, dB(s), H), pc = P(s2, dB(s2), H), pd = P(s2, dA(s2), H);
+        quad(top, tuv, sg > 0 ? [pa, pd, pc, pb] : [pa, pb, pc, pd], (sg > 0 ? [pa, pd, pc, pb] : [pa, pb, pc, pd]).map(p => [p[0] / 16, p[2] / 16]));
+        const ga = P(s, dA(s), 0), gd = P(s2, dA(s2), 0), L0 = s / 6, L1 = s2 / 6; quad(sid, suv, sg > 0 ? [ga, pa, pd, gd] : [ga, gd, pd, pa], sg > 0 ? [[L0, 0], [L0, 1], [L1, 1], [L1, 0]] : [[L0, 0], [L1, 0], [L1, 1], [L0, 1]]); }
+      for (const ss of [a, b]) { const ga = [X(ss, dA(ss)), 0, -ss], gb = [X(ss, dB(ss)), 0, -ss], ta = [X(ss, dA(ss)), H, -ss], tb = [X(ss, dB(ss)), H, -ss], w = (dB(ss) - dA(ss)) / 6; quad(sid, suv, [ga, gb, tb, ta], [[0, 0], [w, 0], [w, 1], [0, 1]]); }
+      for (const [arr, uv, m] of [[top, tuv, M[0]], [sid, suv, M[1]]]) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
+        const mesh = new THREE.Mesh(g, m); m.side = THREE.DoubleSide; mesh.castShadow = mesh.receiveShadow = true; group.add(mesh); } }
+      a = b; } }
+}
 function buildStatic() {
   if (staticGroup) { scene.remove(staticGroup); staticGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
   staticGroup = new THREE.Group(); staticTrack = TRACK; lampHeads = []; signObjs = []; fenceList = []; poleList = [];
@@ -584,6 +779,7 @@ function buildStatic() {
     if (geos.length) all.push(place(mergeGeometries(geos, false), o));
     if (wg.length) wins.push(place(mergeGeometries(wg, false), o));
   }
+  if (TRACK.decor) for (const o of TRACK.decor.items) { if (o.t === 'wires' || o.t === 'rim') continue; const g = decorGeo(o); if (g) all.push(g); }
   lampHeads = lampHeads.filter(Boolean);
   if (all.length) { const m = new THREE.Mesh(mergeGeometries(all, false), staticMat()); m.castShadow = true; m.receiveShadow = true; staticGroup.add(m); }
   fenceMesh = null; buildFences();
@@ -592,7 +788,7 @@ function buildStatic() {
   poleMesh = null; buildPoles(); lampHeadMesh = null; buildLampHeads();
   // насыпи трамплинов: лента по дороге с профилем sin², бока до земли; цвет — покрытие под ней
   GLX.stats.ramps = 0;
-  for (const j of TRACK.jumps) { const pos = [], col = [], s0 = j.at - 0.5, s1 = j.at + j.len + 0.5, N = Math.ceil((s1 - s0) / 0.4), base = new THREE.Color(SURF_TOP[surfaceAt(j.at + j.len / 2)] || '#9a8461'), side = new THREE.Color(0.62, 0.6, 0.58);
+  for (const j of TRACK.jumps) { const pos = [], col = [], s0 = j.at - 0.5, s1 = j.at + j.len + 0.5, N = Math.ceil((s1 - s0) / 0.4), base = new THREE.Color(SURF_TOP[surfaceAt(j.at + j.len / 2)] || '#9a8461'), side = new THREE.Color(0.92, 0.92, 0.9);
     const P = (s, k) => { const w = halfAt(s) + 0.6; return [cx(s) + k * w, Math.max(0.02, jumpH(s) + 0.02), -s]; }, quad = (a, b, c2, d, cl) => { for (const v of [a, b, c2, a, c2, d]) { pos.push(...v); col.push(cl.r, cl.g, cl.b); } };
     for (let i = 0; i < N; i++) { const sa = s0 + i * (s1 - s0) / N, sb = s0 + (i + 1) * (s1 - s0) / N, aL = P(sa, -1), aR = P(sa, 1), bL = P(sb, -1), bR = P(sb, 1);
       // поверхность насыпи — клетками поперёк с разбросом тона и колеями, а не одной заливкой (иначе плоский прямоугольник)
@@ -601,9 +797,10 @@ function buildStatic() {
       const tone = (k, s) => { const sh = 1 + clamp(jumpSlope(s) * 1.4, -0.35, 0.3); return new THREE.Color(sh, sh, sh); };   // верх насыпи берёт текстуру дороги из плиток земли, вершины дают только свет по уклону
       for (let m = 0; m < M; m++) { const kA = -1 + 2 * m / M, kB = -1 + 2 * (m + 1) / M, vs = [[kA, sa], [kB, sa], [kB, sb], [kA, sb]];
         for (const q of [0, 1, 2, 0, 2, 3]) { const [k, ss] = vs[q], p = at(k, ss), cl = tone(k, ss); pos.push(...p); col.push(cl.r, cl.g, cl.b); } }
-      quad([aL[0], 0, aL[2]], aL, bL, [bL[0], 0, bL[2]], side); quad(aR, [aR[0], 0, aR[2]], [bR[0], 0, bR[2]], bR, side); }   // бока насыпи
+      const hA = aL[1] * 2.2 + 0.3, hB = bL[1] * 2.2 + 0.3; quad([aL[0] - hA, 0.02, aL[2]], aL, bL, [bL[0] - hB, 0.02, bL[2]], side); quad(aR, [aR[0] + hA, 0.02, aR[2]], [bR[0] + hB, 0.02, bR[2]], bR, side); }   // бока насыпи — откосом наружу с текстурой земли: отвесная стенка из-под камеры читалась чёрной нитью вдоль трамплина (стенд 19.12, трасса 1001)
     const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); gg.computeVertexNormals();
     const m = new THREE.Mesh(gg, rampMaterial()); m.castShadow = m.receiveShadow = true; staticGroup.add(m); GLX.stats.ramps++; }
+  if (TRACK.decor) { const w = decorWires(TRACK.decor); if (w) staticGroup.add(w); decorCrops(TRACK.decor, staticGroup); }
   buildSigns(); scene.add(staticGroup); GLX.stats.static = all.length;
 }
 // знаки: столб и щит с картинкой по виду знака
@@ -864,14 +1061,14 @@ function skyTexture(night, fogCol, wetSky = 0, topCol = null) {   // верти�
 // ---------- горизонт: полоса дальнего леса ----------
 // Кольцо радиусом 540 м вокруг камеры с силуэтами крон: за краем земли видна стена леса в дымке, а не пустая равнина.
 let treeline = null, tlKey = '';
-function updateTreeline(night, wet) {
+function updateTreeline(night, wet, fogW = 0) {
   if (!treeline) {
     const cv = document.createElement('canvas'); cv.width = 2048; cv.height = 128; const tex = new THREE.CanvasTexture(cv); tex.wrapS = THREE.RepeatWrapping; tex.repeat.set(6, 1); tex.colorSpace = THREE.SRGBColorSpace;
-    const m = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.4, side: THREE.BackSide, fog: true, depthWrite: true });
+    const m = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.03, side: THREE.BackSide, fog: false, depthWrite: true });   /* без тумана: в дождь туман красил полосу в белёсый «картон» светлее неба (скрин Ильи 19.12); дымку даёт тёмный тон */
     treeline = new THREE.Mesh(new THREE.CylinderGeometry(540, 540, 30, 96, 1, true), m); treeline.renderOrder = -2; treeline.userData.cv = cv; treeline.userData.tex = tex; scene.add(treeline); }
   const lk = lookAt(Math.min(TRACK_LEN, car.x + 400)), look = lk[lk[2] > 0.5 ? 1 : 0], key = look + (night > 0.5 ? 'n' : 'd');
   if (key !== tlKey) { tlKey = key; const cv = treeline.userData.cv, x = cv.getContext('2d'); x.clearRect(0, 0, cv.width, cv.height);
-    const leaf = (LEAF[look] || LEAF[0]), con = CONIFER[look] || CONIFER[0]; let sd = 7; const r = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+    const leaf = (LEAF[look] || LEAF[0]).filter(c => new THREE.Color(c).getHSL({}).l < 0.7), con = CONIFER[look] || CONIFER[0]; let sd = 7; const r = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
     x.fillStyle = con; x.fillRect(0, 108, cv.width, 20);   // сплошная полоса подлеска, чтобы между кронами не просвечивало небо
     for (let i = 0; i < 520; i++) { const px = r() * cv.width, conif = r() < 0.45, h = 34 + r() * 50, w = conif ? 10 + r() * 8 : 18 + r() * 22; x.fillStyle = conif ? con : leaf[Math.floor(r() * leaf.length)];
       x.globalAlpha = 1; x.beginPath(); if (conif) { x.moveTo(px - w / 2, 128); x.lineTo(px, 128 - h); x.lineTo(px + w / 2, 128); } else x.ellipse(px, 128 - h * 0.6, w / 2, h * 0.45, 0, 0, 7), x.rect(px - w / 2, 128 - h * 0.6, w, h * 0.6); x.fill();
@@ -879,8 +1076,11 @@ function updateTreeline(night, wet) {
       x.fillStyle = 'rgba(0,0,0,.18)'; x.fillRect(px - w / 2, 128 - h * 0.25, w, h * 0.25); }
     treeline.userData.tex.needsUpdate = true; }
   treeline.position.set(camera.position.x, 13, camera.position.z);
+  // в тумане полоса за пределом видимости: тает вместе с дальним планом, а не стоит чёткой тёмной стеной над туманным полем (стенд 19.12, трасса 1001 на 130)
+  treeline.material.opacity = clamp(1 - 1.4 * fogW, 0, 1); treeline.visible = treeline.material.opacity > 0.03;
   // материал без освещения: ночью и в сумерках полосу гасим вместе со светом, иначе ночью стояла яркая «картонка» (осмотр кадров 18.12)
-  const k = 1 - 0.86 * night - 0.25 * wet; treeline.material.color.setRGB(k * (1 - 0.1 * night), k * (1 - 0.05 * night), k);
+  const k = (1 - 0.86 * night) * (1 - 0.4 * wet) * 0.72; treeline.material.color.setRGB(k * (1 - 0.1 * night), k * (1 - 0.05 * night), k * 1.04);   // дальний лес темнее ближнего и чуть синее: воздушная перспектива
+  if (SPR.mat) { const kt = Math.pow(clamp((SPR.L ?? 1) * 1.15, 0.05, 1), 1.3) * (1 - 0.15 * wet); SPR.mat.color.setRGB(kt * (1 - 0.12 * night), kt * (1 - 0.04 * night), kt); SPR.soft.color.copy(SPR.mat.color); }   // спрайты деревьев без освещения: гасим вместе со светом
 }
 // ---------- мокрый асфальт ----------
 // Блестит: у плиток земли меньше шероховатость, тёмный асфальт отражает небо. Кругов от капель на земле нет: сверху они выглядели как мишени.
@@ -904,7 +1104,7 @@ function palette(t) {
   ['top', 'hor', 'sun', 'hs', 'hg'].forEach((n, j) => PALOUT[n].setHex(A[j + 1]).lerp(palTmp.setHex(B[j + 1]), k)); PALOUT.mist = A[6] + (B[6] - A[6]) * k; return PALOUT;
 }
 function updateLights(P, L) {
-  const night = clamp(1 - L * 1.6, 0, 1);
+  const night = clamp(1 - L * 1.6, 0, 1); SPR.L = L;
   const pal = palette(ENV.tod), el = sunElev();
   // низкое солнце утром и вечером светит по касательной и почти не освещает землю сверху: добавляем ему и небу силы, чтобы фазы были цветными, а не тёмными
   const low = el > 0 ? 1 - Math.min(1, el / 0.55) : 0;
@@ -923,7 +1123,7 @@ function updateLights(P, L) {
   scene.fog.color.copy(pal.hor).lerp(FOG_GREY, 0.7 * wetSky * (1 - night)); scene.fog.near = farM * (0.32 - 0.22 * fogW - 0.18 * mist); scene.fog.far = farM;
   // в дождь и снег пасмурно: солнце слабее, тени мягче, небо серое
   sun.intensity *= 1 - 0.45 * wetSky;
-  updateTreeline(night, wetSky);
+  updateTreeline(night, wetSky, fogW);
   scene.background = skyTexture(night, scene.fog.color, wetSky, pal.top);
   // фары своей машины ночью
   const on = night > 0.25 && GAME.lightsF > 0, fw = [Math.sin(LAT.psi), Math.cos(LAT.psi)], rt = [Math.cos(LAT.psi), -Math.sin(LAT.psi)];
