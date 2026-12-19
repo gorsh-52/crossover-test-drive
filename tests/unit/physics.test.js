@@ -31,7 +31,7 @@ test('FR-16: скорость не выше 240 км/ч', () => {
   assert.ok(kmh(c) <= 241);
 });
 test('FR-04: старт в пол на переднем приводе даёт пробуксовку выше 15%', () => {
-  const env = flat(); const c = makeCar(0, env.ground); settle(c, env);
+  const env = flat(); const c = makeCar(0, env.ground); c.drive = 'fwd'; settle(c, env);   // в игре всегда полный привод, физика переднего остаётся для сравнения
   let maxSlip = 0;
   for (let i = 0; i < 600; i++) { stepCar(c, DT, { thr: 1, brk: 0 }, env); if (i > 60) maxSlip += c.slipF / 540; }
   const a = makeCar(0, env.ground); a.drive = 'awd'; settle(a, env); let maxA = 0;
@@ -41,7 +41,7 @@ test('FR-04: старт в пол на переднем приводе даёт 
 });
 for (const s of ['deep', 'deepsnow']) test('FR-07: ' + s + ' — передний встаёт, полный едет', () => {
   const env = flat(s);
-  const f = makeCar(0, env.ground); settle(f, env); f.gear = 0;
+  const f = makeCar(0, env.ground); f.drive = 'fwd'; settle(f, env); f.gear = 0;
   for (let i = 0; i < 600 * 6; i++) stepCar(f, DT, { thr: 1, brk: 0 }, env);
   const a = makeCar(0, env.ground); a.drive = 'awd'; settle(a, env);
   for (let i = 0; i < 600 * 6; i++) stepCar(a, DT, { thr: 1, brk: 0 }, env);

@@ -23,5 +23,6 @@ test('откат назад с горки в передаче: колёса и �
   const g = x => -0.25 * x, e = { ground: g, slope: () => -0.25, surface: () => 'asphalt', water: () => 0 };
   const c = makeCar(0, g); c.vx = -8;
   for (let i = 0; i < 600 * 6; i++) stepCar(c, 1 / 600, { thr: i % 1200 < 600 ? 1 : 0, brk: 0 }, e);
-  assert.ok(Math.abs(c.wF) < 120 && c.rpm < 7000 && speed(c) < 40, `wF ${c.wF.toFixed(0)} rpm ${c.rpm.toFixed(0)} v ${speed(c).toFixed(1)}`);
+  assert.ok(Math.abs(c.wF) < 120 && c.rpm <= 7000 && speed(c) < 40,   // 7000 — отсечка: на полном приводе машина выезжает в гору на первой
+    `wF ${c.wF.toFixed(0)} rpm ${c.rpm.toFixed(0)} v ${speed(c).toFixed(1)}`);
 });
