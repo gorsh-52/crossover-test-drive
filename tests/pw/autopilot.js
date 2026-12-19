@@ -52,7 +52,7 @@ window.__T = {
     if (car.y - ground(car.x) < 0.2) this.fail('кузов под землёй');
     if (Math.abs(car.om) > 6) this.fail('кувырок без остановки, om=' + car.om.toFixed(1));
     if (typeof TILT !== 'undefined' && TILT.nObj) {
-      if (TILT.minZ < 3) this.fail('объект ближе 3 м к камере: ' + TILT.minZ.toFixed(1));
+      if (TILT.minZ < 3) this.fail('объект ближе 3 м к камере: ' + TILT.minZ.toFixed(1) + ' ' + TILT.minZN);
       if (TILT.maxPx > H * 0.75) this.fail(   /* камера с 19.12 ниже: фура или дерево у нижнего края законно занимают больше экрана; ловим объекты, влезшие в камеру */'объект на экране ' + TILT.maxPx.toFixed(0) + ' px при высоте ' + H);
     }
   },
