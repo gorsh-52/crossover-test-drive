@@ -133,7 +133,8 @@ function pushObjects3D(c, objs, sNear, sFar, vis) {
       if (tq && rp && Math.abs(tq.x - rp.x) < (halfAt(o.s) + 3) * rp.k) alpha = 0.5;
       if (me && tq && tq.y < me.y && p.y > me.y - 20) alpha = Math.min(alpha, 0.4);
     }
-    const oh = o.h; objs.push({ z: p.zc, f: () => { const o2 = hE === oh ? o : Object.assign(Object.create(o), { h: hE, floors: Math.max(1, Math.round((o.floors || 1) * hE / oh)) }); if (alpha < 1) { c.save(); c.globalAlpha = alpha; } draw3dObj(o2); if (alpha < 1) c.restore(); } });
+    const oh = o.h, side = Math.abs(X - TCAM.camX) - o.l / 2 > 2;   // дом сбоку от камеры, а не перед объективом: в проверку «объект у камеры» не идёт (центр дома сбоку даёт малую глубину)
+    objs.push({ n: o.t, z: p.zc, zk: side ? 99 : p.zc, f: () => { const o2 = hE === oh ? o : Object.assign(Object.create(o), { h: hE, floors: Math.max(1, Math.round((o.floors || 1) * hE / oh)) }); if (alpha < 1) { c.save(); c.globalAlpha = alpha; } draw3dObj(o2); if (alpha < 1) c.restore(); } });
   }
   function draw3dObj(o) { const X = objX(o), yaw = objYaw(o), p = tiltProj(X, o.s, 0); if (!p) return;
     {

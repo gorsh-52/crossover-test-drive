@@ -45,6 +45,7 @@ function generateTrack(seed) {
   TRACK = { seed, hill: [R(2.2, 3.8), R(70, 110), R(0, 6), R(0.8, 1.6), R(25, 40), R(0, 6), R(0.1, 0.22), R(9, 14), R(0, 6)],   // короткие волны ниже: на 100 км/ч гребень не больше 0,5g, сверху холмов не видно и подпрыгивание казалось случайным
     curve: [R(10, 20), R(120, 190), R(0, 6), R(4, 9), R(45, 75), R(0, 6)], jumps, settlements: settl, objects: [], noiseOff: R(0, 500) };
   if (typeof buildObjects === 'function') TRACK.objects = buildObjects(r);
+  if (typeof buildDecor === 'function') TRACK.decor = buildDecor(seed);   // свой генератор: остальная раскладка от декора не меняется
   return TRACK;
 }
 const settlementAt = (s, m = 0) => TRACK.settlements.find(st => s > st.from - m && s < st.to + m);

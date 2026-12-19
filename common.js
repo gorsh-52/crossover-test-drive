@@ -5,6 +5,7 @@ let LAYOUT = [[0, 700, 'asphalt'], [700, 850, 'gravel'], [850, 900, 'mud'], [900
   [2400, 2450, 'ice'], [2450, TRACK_LEN + 300, 'asphalt']];
 // броды: небольшие речки 10–12 м; глубина в середине до 0,6 м
 let FORDS = [{ from: 1219, to: 1231, dip: 0.8 }, { from: 1785, to: 1795, dip: 0.66 }];
+const FORD_STALL_KMH = Infinity, FORD_RESTART_S = 1.5;   // брод: 19.12 Илья — в бродах не глохнем совсем, вода только тормозит
 const FORD_BANK = 16;                                    // пологие берега по 16 м: на гребне берега v²·кривизна < 0,6g до 120 км/ч, машину не выбрасывает; мотор глохнет, если въехать быстрее 20 км/ч
 const fordDipAt = (x) => FORDS.find(f => x > f.from - FORD_BANK && x < f.to + FORD_BANK);
 const fordAt = (x) => FORDS.find(f => x > f.from && x < f.to);
@@ -82,13 +83,17 @@ function pickWeather(season) {
 // Время суток — четыре узнаваемые фазы: утро, день, вечер, ночь. Внутри фазы часы идут медленно (12 мин игрового времени за минуту)
 // и не выходят за её границу. За заезд фаза меняется на следующую один раз, где-то на 40–65% трассы, плавно за 45 с (за 25 с ночь сменялась рассветом слишком резко, осмотр кадров 18.12).
 const PHASES = [{ name: 'утро', tod: 6.9, end: 7.7 }, { name: 'день', tod: 12.3, end: 13.5 }, { name: 'вечер', tod: 17.1, end: 17.8 }, { name: 'ночь', tod: 0.3, end: 1.4 }];
+const PHASE_W = [0.25, 0.5, 0.17, 0.08];   // доли стартовой фазы: утро, день, вечер, ночь
 const PHASE_SHIFT_S = 45, PHASE_DRIFT = 0.2 / 60;
 const todDist = (a, b) => ((b - a) % 24 + 24) % 24;                    // сколько часов вперёд от a до b
 function phaseOfTod(t) { let best = 0, bd = 99; PHASES.forEach((p, i) => { const d = Math.min(todDist(t, p.tod), todDist(p.tod, t)); if (d < bd) { bd = d; best = i; } }); return best; }
 function phaseName() { const s = ENV.shift; return PHASES[s && s.t > PHASE_SHIFT_S / 2 ? s.to : phaseOfTod(ENV.tod)].name; }
 // Погода: в начале заезда своя, меняется не чаще раза в 1,5–2,5 минуты. Старая погода плавно уходит, потом приходит новая.
 function startEnv(seasonStart) {
-  const p = Math.floor(Math.random() * 4); ENV.tod = PHASES[p].tod; ENV.shift = null; ENV.shifted = false; ENV.shiftAt = TRACK_LEN * (0.4 + 0.25 * Math.random());
+  // 19.12 Илья: ночи меньше, дня больше. Старт чаще днём (утро 25%, день 50%, вечер 17%, ночь 8%); вечер сменяется ночью
+  // только на последних 15–30% трассы, а ночь кончается уже на первых 15–30%. Ночь в среднем ~5% заезда вместо четверти
+  const rr = Math.random(), p = rr < PHASE_W[0] ? 0 : rr < PHASE_W[0] + PHASE_W[1] ? 1 : rr < 1 - PHASE_W[3] ? 2 : 3; ENV.tod = PHASES[p].tod; ENV.shift = null; ENV.shifted = false;
+  ENV.shiftAt = TRACK_LEN * (p === 2 ? 0.7 + 0.15 * Math.random() : p === 3 ? 0.15 + 0.15 * Math.random() : 0.4 + 0.25 * Math.random());
   ENV.weather = 'none'; ENV.weather = pickWeather(seasonStart); ENV.pending = null; ENV.wInt = ENV.weather === 'clear' ? 0 : 1; ENV.next = 90 + Math.random() * 60; ENV.wet = ENV.weather === 'rain' ? 1 : 0;
 }
 // осадки: доля снега по сезону в 50 м впереди (куда смотрит игрок), переход дождь → мокрый снег → снег плавный; гроза — ливень с молниями
@@ -163,9 +168,9 @@ function stepGame(dt, inp) {
   stepWear(dt, land);
   if (GAME.done) return;
   const s = surfaceAt(car.x), season = seasonAt(car.x), k = kmh();
-  // брод: заглохли, если въехали быстрее 20 км/ч
+  // брод: вода тормозит машину (physics.js), мотор не глохнет
   const depth = waterDepth(car.x);
-  if (depth > 0.2 && !GAME.inWater) { GAME.inWater = true; if (k > 35) { car.stall = 3; if (GAME.st) GAME.st.stall++; say('Заглохли в броде: 3 с на запуск', 2.2);   /* порог 35 км/ч и 3 с (жалоба 18.12: глох в каждом броде) */ AUDIO.splash(1); } else AUDIO.splash(0.4); }
+  if (depth > 0.2 && !GAME.inWater) { GAME.inWater = true; if (k > FORD_STALL_KMH) { car.stall = FORD_RESTART_S; if (GAME.st) GAME.st.stall++; say('Заглохли в броде: 1,5 с на запуск', 2);   /* 19.12 Илья: брод тормозит, а глохнем только влетев быстрее 70 км/ч */ AUDIO.splash(1); } else AUDIO.splash(k > 30 ? 0.8 : 0.4); }
   if (depth < 0.05) GAME.inWater = false;
   if (car.stall > 0 && car.stall - dt <= 0) say('Двигатель запущен', 1);
   // грязь на кузове копится в грязи, смывается в броде

@@ -517,8 +517,9 @@ function lateral(dt, v, mu, steer) {
 const BOX_HL = 2.34, BOX_HW = 0.95;
 const SOLID = { fence: 'fence', house: 'hard', shed: 'hard', block: 'hard', shop: 'hard', booth: 'hard', stop: 'hard', lamp: 'post', pcar: 'car' };
 const SOLID_NAME = { fence: 'забор', hard: 'стену', post: 'столб', car: 'машину', tree: 'дерево' };
+const DECOR_HIT = { rock: 'валун', log: 'бревно', stump: 'пень', cliff: 'скалу', deadtree: 'сухое дерево', pier: 'опору моста', barrier: 'шлагбаум', xsign: 'знак', pylon: 'опору ЛЭП', wpole: 'столб', tower: 'вышку', well: 'колодец', pump: 'колонку', shelter: 'остановку', busign: 'знак', church: 'церковь', tractor: 'трактор', rustbus: 'автобус' };
 let OBJ_IDX = { track: null, list: [] };
-function solidObjects() { if (OBJ_IDX.track !== TRACK) OBJ_IDX = { track: TRACK, list: TRACK.objects.filter(o => SOLID[o.t]).sort((a, b) => a.s - b.s) }; return OBJ_IDX.list; }
+function solidObjects() { if (OBJ_IDX.track !== TRACK) OBJ_IDX = { track: TRACK, list: TRACK.objects.filter(o => SOLID[o.t]).concat(TRACK.decor ? TRACK.decor.solid : []).sort((a, b) => a.s - b.s) }; return OBJ_IDX.list; }
 function obstaclesNear(s0, X0, R) {
   const out = [], near = (X, s, r) => Math.abs(X - X0) < R + r && Math.abs(s - s0) < R + r;
   for (let j = Math.floor((s0 - R) / CELL) - 1; j <= Math.ceil((s0 + R) / CELL) + 1; j++) for (let i = Math.floor((X0 - R) / CELL) - 1; i <= Math.ceil((X0 + R) / CELL) + 1; i++) {
@@ -528,7 +529,7 @@ function obstaclesNear(s0, X0, R) {
   for (const side of [-1, 1]) { const lim = thicketAt(s0, side), d = (X0 - cx(s0)) * side; if (d < lim - R - 2) continue;   // чаща: сплошная линия стволов и подлеска
     for (let ss = Math.floor((s0 - R) / 0.5) * 0.5; ss <= s0 + R; ss += 0.5) { const X = cx(ss) + side * (thicketAt(ss, side) + 0.3); if (near(X, ss, 0.3)) out.push({ X, s: ss, r: 0.3, type: 'thicket' }); } }
   const L = solidObjects(); let lo = 0, hi = L.length; while (lo < hi) { const m = (lo + hi) >> 1; if (L[m].s < s0 - R - 30) lo = m + 1; else hi = m; }
-  for (let k = lo; k < L.length && L[k].s < s0 + R + 30; k++) { const o = L[k], type = SOLID[o.t];
+  for (let k = lo; k < L.length && L[k].s < s0 + R + 30; k++) { const o = L[k], type = o.sol || SOLID[o.t];
     if (type === 'fence') { const K = GAME.fenceKnock && GAME.fenceKnock.get(o); for (let ss = o.s - o.w / 2; ss <= o.s + o.w / 2; ss += 0.35) { const p = fencePanel(o, ss); if (K && K.has(p)) continue; const X = cx(ss) + o.d; if (near(X, ss, 0.14)) out.push({ X, s: ss, r: 0.14, type, o, panel: p }); } continue; }
     if (type === 'post') { if (GAME.poleKnock && GAME.poleKnock.has(o)) continue; const X = cx(o.s) + o.d; if (near(X, o.s, 0.16)) out.push({ X, s: o.s, r: 0.16, type, o }); continue; }
     const len = type === 'car' ? 4.55 : o.w, wid = type === 'car' ? 1.8 : o.l, Xc = cx(o.s) + o.d;      // прямоугольник: len вдоль трассы, wid поперёк
@@ -572,27 +573,29 @@ function collideWorld(dt) {
     LAT.X += n[0] * (best.pen + 0.004); car.x += n[1] * (best.pen + 0.004);
     const V = [fwd[0] * car.vx + rt[0] * LAT.vy, fwd[1] * car.vx + rt[1] * LAT.vy], vn = V[0] * n[0] + V[1] * n[1];
     if (vn < 0) {
-      const ty = best.o.type, soft = ty === 'fence' || ty === 'thicket', e = soft ? 0.12 : ty === 'post' ? 0.05 : 0.15, fr = soft ? 0.93 : 0.8;
+      const ty = best.o.type, soft = ty === 'fence' || ty === 'thicket' || ty === 'soft', e = soft ? 0.12 : ty === 'post' ? 0.05 : 0.15, fr = soft ? 0.93 : 0.8;
       const Vt = [(V[0] - vn * n[0]) * fr, (V[1] - vn * n[1]) * fr], V2 = [Vt[0] - e * vn * n[0], Vt[1] - e * vn * n[1]];
       const v0 = car.vx; car.vx = Math.max(-3, V2[0] * fwd[0] + V2[1] * fwd[1]); LAT.vy = V2[0] * rt[0] + V2[1] * rt[1];
       if (Math.abs(v0) > 0.05) { const kw = car.vx / v0; car.wF *= kw; car.wR *= kw; }
       // удар не по центру разворачивает машину
       const nfL = n[0] * fwd[0] + n[1] * fwd[1], nrL = n[0] * rt[0] + n[1] * rt[1];
       LAT.r = clamp((LAT.r || 0) + (best.cf * nrL - best.cr * nfL) * (1 + e) * (-vn) / 2.2 * 0.5, -2.5, 2.5);
-      if (!worst || -vn > worst.vn) worst = { vn: -vn, ty, cf: best.cf, cr: best.cr }; } }
+      if (!worst || -vn > worst.vn) worst = { vn: -vn, ty, cf: best.cf, cr: best.cr, o: best.o.o }; } }
   if (bush > 0 && car.vx > 2) slowCar(1 - Math.min(0.5, dt * 2.5));   // кусты: продираемся с потерей скорости
+  { const q = typeof decorSlowAt === 'function' && decorSlowAt(car.x, LAT.X - cx(car.x)); if (q && car.vx > 2) { slowCar(1 - Math.min(0.5, dt * q.k)); if (GAME.decorSay !== q) { GAME.decorSay = q; say(DECOR_NAME[q.name] || '', 1.2); } } }   // пруд, болото, посевы: вязнем
   // придорожные столбики каждые 25 м — граница дороги, которую видно; пластиковые: сбиваются, машину не бьют
   { const P = GAME.posts || (GAME.posts = {}); for (const s0 of [Math.floor(car.x / 25) * 25, Math.ceil(car.x / 25) * 25]) for (const side of [-1, 1]) {
       const key = s0 * side; if (P[key] || nearFord(s0, 5)) continue; const X = cx(s0) + side * (halfAt(s0) + 1.2), dX = X - LAT.X, dS = s0 - car.x;
       if (Math.abs(dX * fwd[0] + dS * fwd[1]) < BOX_HL + 0.1 && Math.abs(dX * rt[0] + dS * rt[1]) < BOX_HW + 0.1) { P[key] = { t: GAME.t, dir: Math.sign(car.vx) || 1, side }; if (car.vx > 3) { slowCar(0.98); AUDIO.crash(0.12); } } } }
   if (!worst) return;
-  const { vn, ty, cf, cr } = worst, zone = Math.abs(cf) > BOX_HL - 0.35 ? (cf > 0 ? 'front' : 'rear') : (cr > 0 ? 'right' : 'left');
+  const { vn, ty, cf, cr, o: hitO } = worst, zone = Math.abs(cf) > BOX_HL - 0.35 ? (cf > 0 ? 'front' : 'rear') : (cr > 0 ? 'right' : 'left');
   const at = { X: LAT.X + fwd[0] * cf + rt[0] * cr, s: car.x + fwd[1] * cf + rt[1] * cr };
   if (ty === 'fence') { if (vn > 1 && (GAME.scrapeCd || 0) <= 0) { AUDIO.crash(Math.min(0.35, vn / 30)); GAME.scrapeCd = 0.35; } return; }
+  if (ty === 'soft') { if (vn > 1 && (GAME.scrapeCd || 0) <= 0) { AUDIO.crash(Math.min(0.3, vn / 35)); GAME.scrapeCd = 0.5; } return; }   // стог, изгородь, насыпь: держат без урона
   if (ty === 'thicket') { if (vn > 1 && (GAME.scrapeCd || 0) <= 0) { AUDIO.crash(Math.min(0.25, vn / 40)); GAME.scrapeCd = 0.5; if (vn > 4) say('Дальше чаща, не проехать', 1); } return; }
   if (vn < 1.5) return;   // скользнули вдоль — без урона
   const dmg = Math.min(0.55, 0.008 * vn + 0.0016 * vn * vn);
-  AUDIO.crash(Math.min(1, vn / 20)); addDamage(dmg, vn > 4 ? 'Врезались в ' + SOLID_NAME[ty] : '', zone, at);
+  AUDIO.crash(Math.min(1, vn / 20)); addDamage(dmg, vn > 4 ? 'Врезались в ' + ((hitO && DECOR_HIT[hitO.t]) || SOLID_NAME[ty]) : '', zone, at);
 }
 function update(dt) {
   if (!GAME.running || GAME.done) return;

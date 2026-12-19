@@ -103,7 +103,7 @@ function stepCar(c, dt, inp, env) {
   }
   // вода: сопротивление и подъёмная сила не считаем, только тормозящая сила по глубине
   const depth = env.water(c.x); c.waterDepth = depth;
-  if (depth > 0.05) { const v = c.vx; Fx -= 0.5 * 1000 * 1.0 * (1.9 * Math.min(depth, 0.6)) * v * Math.abs(v) * 0.35; }
+  if (depth > 0.05) { const v = c.vx; Fx -= 0.5 * 1000 * 1.0 * (1.9 * Math.min(depth, 0.6)) * v * Math.abs(v) * 0.5 + Math.sign(v) * Math.min(1, Math.abs(v)) * 2600 * Math.min(depth, 0.6); }   // вода тормозит сильнее: сопротивление растёт со скоростью плюс постоянная часть, чтобы и на малом ходу брод чувствовался (19.12)
   // пробитое колесо: доп. сопротивление качению
   if (c.flat) Fx -= 0.035 * CAR.m * CAR.g * Math.tanh(c.vx / 0.5);
   // аэродинамика

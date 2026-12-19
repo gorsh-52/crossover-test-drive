@@ -2,7 +2,7 @@
 // три высоты камеры над машиной вместо вида строго сверху: ниже — крупнее машина, выше — дальше видно дорогу
 // все три ниже и положе прежних: дальше видно дорогу (17.12.2026: «первую пониже, вторую пониже, третью значительно ниже»)
 // 19.12 Илья: камеру ниже во всех режимах; режим 2 (по умолчанию) — как прежний режим 1, остальные ниже в той же пропорции
-const CAM_LV = [{ hMul: 0.29, deg: 29, name: 'низко' }, { hMul: 0.4, deg: 33, name: 'средне' }, { hMul: 0.58, deg: 38, name: 'высоко' }];
+const CAM_LV = [{ hMul: 0.21, deg: 26, name: 'низко' }, { hMul: 0.29, deg: 29, name: 'средне' }, { hMul: 0.42, deg: 33, name: 'высоко' }];   // 19.12, второй раз: «все камеры ещё ниже»
 const TILT = { deg: 60, lvl: clamp(+(store('p3_camlvl2') ?? 1) || 0, 0, 2)   /* новый ключ: у всех заново режим 2 по умолчанию */, o: null };
 let TCAM = null;                                                  // параметры камеры текущего кадра
 function tiltProj(X, s, z) {
@@ -265,33 +265,35 @@ function render3d(c, W, H) {
   // объекты от дальних к ближним
   const objs = [], blinkOn = (GAME.t % 0.8) < 0.4; TILT.maxPx = 0;
   const vis = (p, m) => p && p.y < H + m * p.k && p.y > -m * p.k - 40;
-  for (const t of trees) { if (t.s > sFar - 2 || t.s < sNear - 16) continue; const p = tiltProj(t.X, t.s, 0); if (vis(p, 12) && p.zc > 4) { objs.push({ z: p.zc, f: () => drawTree3D(c, t, p) }); TILT.maxPx = Math.max(TILT.maxPx, p.k * t.size * 1.1); } }
+  // сколько объект занимает на экране по вертикали: часть за краем кадра не считаем (дерево у нижнего края при низкой камере видно только верхушкой)
+  const onScr = (p, hgt, half, lo) => Math.abs(p.x - W / 2) > W / 2 + half * p.k ? 0 : Math.max(0, Math.min(H, p.y + lo * p.k) - Math.max(0, p.y - hgt * p.k));
+  for (const t of trees) { if (t.s > sFar - 2 || t.s < sNear - 16) continue; const p = tiltProj(t.X, t.s, 0); if (vis(p, 12) && p.zc > 4) { objs.push({ n: 'дерево', z: p.zc, f: () => drawTree3D(c, t, p) }); TILT.maxPx = Math.max(TILT.maxPx, onScr(p, t.size * 1.1, t.size * 0.5, 0)); } }
   tScreen = [];
   for (const t0 of traffic) { const X0 = tPos(t0), p = tiltProj(X0, t0.s, 0); if (t0.s > sFar || t0.s + t0.len / 2 < sNear || !vis(p, t0.len)) continue;
     const yaw = tYaw(t0), D = t0.dmg, cF = D.front * 0.9, cR = D.rear * 0.7, wL = D.left * 0.3, wR = D.right * 0.3, fx = Math.sin(yaw), fs = Math.cos(yaw), sh = (cR - cF) / 2, sw = (wL - wR) / 2;
     const X = X0 + fx * sh + fs * sw, t = (cF || cR || wL || wR) ? Object.assign(Object.create(t0), { len: t0.len - cF - cR, wid: t0.wid - wL - wR, s: t0.s + fs * sh - fx * sw, flat3d: true }) : t0;
-    TILT.maxPx = Math.max(TILT.maxPx, p.k * t.len);
+    TILT.maxPx = Math.max(TILT.maxPx, onScr(p, t.len / 2, t.len / 2, t.len / 2));
     const nearW = p.zc < 70;
-    objs.push({ z: p.zc, f: () => { if (nearW) for (const ax of [t.len / 2 - 0.95, -t.len / 2 + 1.0]) for (const sd of [-1, 1]) drawBox3D(c, X + fx * ax + fs * sd * (t.wid / 2 - 0.14), t.s + fs * ax - fx * sd * (t.wid / 2 - 0.14), 0, yaw, t.kind === 'truck' || t.kind === 'bus' ? 1.0 : 0.66, 0.26, t.kind === 'truck' || t.kind === 'bus' ? 0.95 : 0.62, '#18191b', (cc) => { cc.fillStyle = '#222326'; cc.fillRect(-0.13, -0.33, 0.26, 0.66); });
+    objs.push({ n: 'трафик '+t.kind, z: p.zc, f: () => { if (nearW) for (const ax of [t.len / 2 - 0.95, -t.len / 2 + 1.0]) for (const sd of [-1, 1]) drawBox3D(c, X + fx * ax + fs * sd * (t.wid / 2 - 0.14), t.s + fs * ax - fx * sd * (t.wid / 2 - 0.14), 0, yaw, t.kind === 'truck' || t.kind === 'bus' ? 1.0 : 0.66, 0.26, t.kind === 'truck' || t.kind === 'bus' ? 0.95 : 0.62, '#18191b', (cc) => { cc.fillStyle = '#222326'; cc.fillRect(-0.13, -0.33, 0.26, 0.66); });
       drawTraffic3D(c, X, t.s, yaw, t, blinkOn);
       if (t.police && t.flash !== undefined && GAME.police.state === 'chase') { const q = tiltProj(X, t.s, 1.7); if (q) { c.save(); c.globalCompositeOperation = 'lighter'; const g = c.createRadialGradient(q.x, q.y, 0, q.x, q.y, 2.2 * q.k); g.addColorStop(0, t.flash ? 'rgba(255,40,40,.75)' : 'rgba(40,90,255,.75)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(q.x - 2.2 * q.k, q.y - 2.2 * q.k, 4.4 * q.k, 4.4 * q.k); c.restore(); } }
       tScreen.push({ t, X, yaw }); } });
   }
   const signs = signList();
-  for (const [s, kd, nm] of signs) { if (s > sFar || s < sNear) continue; const X = cx(s) + halfAt(s) + 1.4, p = tiltProj(X, s, 0); if (vis(p, 3)) objs.push({ z: p.zc, f: () => drawSign3D(c, X, s, kd, nm) }); }
+  for (const [s, kd, nm] of signs) { if (s > sFar || s < sNear) continue; const X = cx(s) + halfAt(s) + 1.4, p = tiltProj(X, s, 0); if (vis(p, 3)) objs.push({ n: 'знак', z: p.zc, f: () => drawSign3D(c, X, s, kd, nm) }); }
   pushObjects3D(c, objs, sNear, sFar, vis);
   for (const pf of tPuffs) { const q = tiltProj(pf.X, pf.s, 0.6); if (!q || q.y < -50 || q.y > H + 50) continue;
-    objs.push({ z: q.zc - 0.5, f: () => { const r = puffR(pf) * q.k, g = c.createRadialGradient(q.x, q.y, 0, q.x, q.y, r); g.addColorStop(0, `rgba(${pf.col},${puffA(pf)})`); g.addColorStop(1, `rgba(${pf.col},0)`); c.fillStyle = g; c.fillRect(q.x - r, q.y - r, 2 * r, 2 * r); } }); }
+    objs.push({ n: 'дым', z: q.zc - 0.5, f: () => { const r = puffR(pf) * q.k, g = c.createRadialGradient(q.x, q.y, 0, q.x, q.y, r); g.addColorStop(0, `rgba(${pf.col},${puffA(pf)})`); g.addColorStop(1, `rgba(${pf.col},0)`); c.fillStyle = g; c.fillRect(q.x - r, q.y - r, 2 * r, 2 * r); } }); }
   for (const sp of policeSpots()) { if (sp.s > sFar || sp.s < sNear) continue; const X = sp.chase ? (GAME.police.X || laneXc(sp.s, 1, 1)) : cx(sp.s) + halfAt(sp.s) + 2.4, p = tiltProj(X, sp.s, 0); if (!vis(p, 5)) continue;
     const yaw = Math.atan((cx(sp.s + 1) - cx(sp.s - 1)) / 2), fl = sp.chase && (GAME.t % 0.4) < 0.2;
-    objs.push({ z: p.zc, f: () => { drawBox3D(c, X, sp.s, 0.3, yaw, 4.8, 1.85, 1.2, '#e8e9e7', (cc) => drawPoliceRoof(cc, 1, fl));
+    objs.push({ n: 'полиция', z: p.zc, f: () => { drawBox3D(c, X, sp.s, 0.3, yaw, 4.8, 1.85, 1.2, '#e8e9e7', (cc) => drawPoliceRoof(cc, 1, fl));
       if (sp.chase) { const q = tiltProj(X, sp.s, 1.7); if (q) { c.save(); c.globalCompositeOperation = 'lighter'; const g = c.createRadialGradient(q.x, q.y, 0, q.x, q.y, 2.2 * q.k); g.addColorStop(0, fl ? 'rgba(255,40,40,.75)' : 'rgba(40,90,255,.75)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(q.x - 2.2 * q.k, q.y - 2.2 * q.k, 4.4 * q.k, 4.4 * q.k); c.restore(); } } } }); }
-  const pc = tiltProj(LAT.X, car.x, 0); let hood = null; if (pc) objs.push({ z: pc.zc, f: () => { hood = drawMyCar3D(c); } }); ghostDraw(objs, c);
+  const pc = tiltProj(LAT.X, car.x, 0); let hood = null; if (pc) objs.push({ n: 'своя машина', z: pc.zc, f: () => { hood = drawMyCar3D(c); } }); ghostDraw(objs, c);
   emitSmoke3D(objs, c);
   objs.sort((a, b) => b.z - a.z);
   { const zA = (s0 + (sFar - s0) * 0.86 - camS) * TCAM.cos + h * TCAM.sin, zB = (sFar - 1 - camS) * TCAM.cos + h * TCAM.sin;
     for (const ob of objs) { const a = 1 - 0.7 * clamp((ob.z - zA) / Math.max(1, zB - zA), 0, 1); if (a <= 0.02) continue; c.globalAlpha = a; ob.f(); c.globalAlpha = 1; } }
-  TILT.minZ = objs.length ? Math.min(...objs.map(o => o.z)) : 99; TILT.nObj = objs.length;
+  { let mo = null; const zk = (o) => o.zk ?? o.z; for (const o of objs) if (!mo || zk(o) < zk(mo)) mo = o; TILT.minZ = mo ? zk(mo) : 99; TILT.minZN = mo ? mo.n : ''; } TILT.nObj = objs.length;
   tiltOverlay(c, W, H, v, dt, L, false);
 }
 // осадки, туман, ночь, вспышка, панель; в 3D туман и ночь считает сцена, здесь только осадки, вспышка и панель
@@ -322,7 +324,7 @@ function emitSmoke3D(objs, c) {
   for (const q of tScreen) { const t = q.t; if (t.dmg.front < 0.35) continue; const fx = Math.sin(q.yaw), fs = Math.cos(q.yaw), v = (t.vNow || 0) * (t.crashed ? 0 : 1); add(q.X + fx * t.len * 0.35, t.s + fs * t.len * 0.35, tHeight(t), fx * v, fs * v, t.dmg.front > 0.7 ? [70, 70, 74] : [225, 228, 232], t.dmg.front * 0.5); }
   for (const p of SMOKE3) { p.X += p.vX / 60; p.s += p.vs / 60; p.z += p.vz / 60; p.vz *= 0.995; p.r += 0.9 / 60; p.life -= 1 / 60; }
   for (let i = SMOKE3.length - 1; i >= 0; i--) if (SMOKE3[i].life <= 0) SMOKE3.splice(i, 1);
-  for (const p of SMOKE3) { const q = tiltProj(p.X, p.s, p.z); if (!q || q.zc < 4) continue; objs.push({ z: q.zc, f: () => { const k = p.col; c.fillStyle = `rgba(${k[0]},${k[1]},${k[2]},${0.26 * p.life / 1.6})`; c.beginPath(); c.arc(q.x, q.y, p.r * q.k, 0, 7); c.fill(); } }); }
+  for (const p of SMOKE3) { const q = tiltProj(p.X, p.s, p.z); if (!q || q.zc < 4) continue; objs.push({ n: 'дым', z: q.zc, f: () => { const k = p.col; c.fillStyle = `rgba(${k[0]},${k[1]},${k[2]},${0.26 * p.life / 1.6})`; c.beginPath(); c.arc(q.x, q.y, p.r * q.k, 0, 7); c.fill(); } }); }
 }
 // деревья стопкой срезов: крона породы и сезона рисуется 16 слоями по высоте, снизу темнее — объём вместо плоской картинки.
 // спрайт под 6 углов взгляда, между соседними углами плавный переход (без скачков), все спрайты готовятся заранее в фоне

@@ -158,6 +158,24 @@ function pat(c, img, ppm, tx, ty) {
 let PATCH_L = null;
 const patchLayer = (w, h) => { if (!PATCH_L) PATCH_L = document.createElement('canvas'); if (PATCH_L.width !== w || PATCH_L.height !== h) { PATCH_L.width = w; PATCH_L.height = h; } return PATCH_L; };
 // ---------- земля, обочины, дорога: строками ----------
+// речка поперёк трассы: брод (через дорогу) или под мостом (дорога рисуется поверх)
+function drawRiver(c, F, W, H, ppm, s0, carSY, camX, SX, SP, L) {
+  const yW0 = carSY - (F.to - s0) * ppm, yW1 = carSY - (F.from - s0) * ppm;
+  if (yW1 < -20 * ppm || yW0 > H + 20 * ppm) return;
+  // берега извилистые: край воды и грязевой полосы гуляет по шуму, у края вода светлее — отмель (раньше был ровный синий прямоугольник)
+  const Xw = (px) => camX + (px - W / 2) / ppm, edge = (px, k) => (0.75 * Math.sin(Xw(px) / 5.3 + F.from * k) + 0.35 * Math.sin(Xw(px) / 1.9 + F.to * k) + 0.5 * (noise1(Xw(px) / 3.1 + F.from * 0.37 * k) - 0.5)) * ppm;
+  const band = (top, bot) => { c.beginPath(); for (let px = -8; px <= W + 8; px += 6) c.lineTo(px, top(px)); for (let px = W + 8; px >= -8; px -= 6) c.lineTo(px, bot(px)); c.closePath(); c.fill(); };
+  c.fillStyle = 'rgba(96,78,52,.85)'; band(px => yW0 - (2.2 * ppm + Math.abs(edge(px, 3))), px => yW1 + 2.2 * ppm + Math.abs(edge(px, 5)));
+  c.fillStyle = 'rgba(122,104,74,.9)'; band(px => yW0 - (0.6 * ppm + edge(px, 1) * 0.5), px => yW1 + 0.6 * ppm + edge(px, 2) * 0.5);
+  c.fillStyle = SP.water; band(px => yW0 + edge(px, 1), px => yW1 - edge(px, 2));
+  c.fillStyle = 'rgba(190,215,225,.22)'; band(px => yW0 + edge(px, 1), px => yW0 + edge(px, 1) + 1.1 * ppm); band(px => yW1 - edge(px, 2) - 1.1 * ppm, px => yW1 - edge(px, 2));
+  if (L < 0.4) { c.fillStyle = 'rgba(0,10,30,.25)'; band(px => yW0 + edge(px, 1), px => yW1 - edge(px, 2)); }
+  c.strokeStyle = '#6b7a3a'; c.lineWidth = Math.max(1, ppm * 0.06);
+  for (const sb of [F.from, F.to]) { const y = carSY - (sb - s0) * ppm;
+    for (let i = -60; i < 60; i += 0.6) { const X = cx(sb) + i; if (Math.abs(i) < halfAt(sb) + 1 || hash(i * 3 + sb) < 0.3) continue; const px = SX(X), h = hash(i * 9 + sb) * 0.9 + 0.3; c.beginPath(); c.moveTo(px, y); c.lineTo(px + 0.2 * ppm, y + (sb === F.from ? -h : h) * ppm); c.stroke(); } }
+  c.strokeStyle = 'rgba(200,225,245,.35)'; c.lineWidth = Math.max(1, ppm * 0.05);
+  for (let i = 0; i < 18; i++) { const sx = F.from + 1 + hash(i + F.from) * (F.to - F.from - 2), X = camX + (hash(i * 3) - 0.5) * W / ppm + ((GAME.t * 0.6 + i * 1.7) % 6) - 3, y = carSY - (sx - s0) * ppm; c.beginPath(); c.moveTo(SX(X), y); c.lineTo(SX(X + 1.2), y); c.stroke(); }
+  }
 function drawGround(c, W, H, ppm, s0, carSY, camX, L) {
   ensureEnv();
   const T = TENV.tex, tx = W / 2 - camX * ppm, ty = carSY + s0 * ppm, SX = (X) => W / 2 + (X - camX) * ppm, step = 6;
@@ -214,6 +232,8 @@ function drawGround(c, W, H, ppm, s0, carSY, camX, L) {
       else { c.fillStyle = pGrav; band(a0, a1, r => r.c0 + side * r.RH, r => r.c0 + side * (r.RH + 0.9 + noise1(r.s / 3 + side * 7) * 0.7)); }
     }
   }
+  // речка под мостом: до полотна, дорога ложится поверх
+  if (typeof BRIDGES !== 'undefined') for (const F of BRIDGES) drawRiver(c, F, W, H, ppm, s0, carSY, camX, SX, SP, L);
   // полотно по участкам покрытия
   for (const [i0, i1, sf] of runs(r => r.sf)) {
     const [a0, a1] = ext(i0, i1);
@@ -286,23 +306,8 @@ function drawGround(c, W, H, ppm, s0, carSY, camX, L) {
   { const k0 = R.findIndex(r => r.se > 1.2 && r.se < 1.6 && r.sf !== 'water'); if (k0 >= 0) { let k1 = k0; while (k1 < R.length - 1 && R[k1].se > 1.2 && R[k1].se < 1.6) k1++;
     patch(Math.max(0, k0 - 4), Math.min(R.length - 1, k1 + 1), SP.packed, (X, r) => clamp((r.se - 1.2) / 0.4 * 1.6 - 0.3 + blot(X === null ? null : X + 90, r.s) * 0.8, 0, 1), 1.4); } }   // на 4 строки за границу: полоса асфальта рисуется с запасом в строку и оставляла тёмный шов
   // речки на бродах через всю ширину, с берегами, камышом и рябью
-  for (const F of FORDS) {
-    const yW0 = carSY - (F.to - s0) * ppm, yW1 = carSY - (F.from - s0) * ppm;
-    if (yW1 < -20 * ppm || yW0 > H + 20 * ppm) continue;
-    // берега извилистые: край воды и грязевой полосы гуляет по шуму, у края вода светлее — отмель (раньше был ровный синий прямоугольник)
-    const Xw = (px) => camX + (px - W / 2) / ppm, edge = (px, k) => (0.75 * Math.sin(Xw(px) / 5.3 + F.from * k) + 0.35 * Math.sin(Xw(px) / 1.9 + F.to * k) + 0.5 * (noise1(Xw(px) / 3.1 + F.from * 0.37 * k) - 0.5)) * ppm;
-    const band = (top, bot) => { c.beginPath(); for (let px = -8; px <= W + 8; px += 6) c.lineTo(px, top(px)); for (let px = W + 8; px >= -8; px -= 6) c.lineTo(px, bot(px)); c.closePath(); c.fill(); };
-    c.fillStyle = 'rgba(96,78,52,.85)'; band(px => yW0 - (2.2 * ppm + Math.abs(edge(px, 3))), px => yW1 + 2.2 * ppm + Math.abs(edge(px, 5)));
-    c.fillStyle = 'rgba(122,104,74,.9)'; band(px => yW0 - (0.6 * ppm + edge(px, 1) * 0.5), px => yW1 + 0.6 * ppm + edge(px, 2) * 0.5);
-    c.fillStyle = SP.water; band(px => yW0 + edge(px, 1), px => yW1 - edge(px, 2));
-    c.fillStyle = 'rgba(190,215,225,.22)'; band(px => yW0 + edge(px, 1), px => yW0 + edge(px, 1) + 1.1 * ppm); band(px => yW1 - edge(px, 2) - 1.1 * ppm, px => yW1 - edge(px, 2));
-    if (L < 0.4) { c.fillStyle = 'rgba(0,10,30,.25)'; band(px => yW0 + edge(px, 1), px => yW1 - edge(px, 2)); }
-    c.strokeStyle = '#6b7a3a'; c.lineWidth = Math.max(1, ppm * 0.06);
-    for (const sb of [F.from, F.to]) { const y = carSY - (sb - s0) * ppm;
-      for (let i = -60; i < 60; i += 0.6) { const X = cx(sb) + i; if (Math.abs(i) < halfAt(sb) + 1 || hash(i * 3 + sb) < 0.3) continue; const px = SX(X), h = hash(i * 9 + sb) * 0.9 + 0.3; c.beginPath(); c.moveTo(px, y); c.lineTo(px + 0.2 * ppm, y + (sb === F.from ? -h : h) * ppm); c.stroke(); } }
-    c.strokeStyle = 'rgba(200,225,245,.35)'; c.lineWidth = Math.max(1, ppm * 0.05);
-    for (let i = 0; i < 18; i++) { const sx = F.from + 1 + hash(i + F.from) * (F.to - F.from - 2), X = camX + (hash(i * 3) - 0.5) * W / ppm + ((GAME.t * 0.6 + i * 1.7) % 6) - 3, y = carSY - (sx - s0) * ppm; c.beginPath(); c.moveTo(SX(X), y); c.lineTo(SX(X + 1.2), y); c.stroke(); }
-  }
+  for (const F of FORDS) drawRiver(c, F, W, H, ppm, s0, carSY, camX, SX, SP, L);
+  if (typeof drawDecorGround === 'function') drawDecorGround(c, W, H, ppm, s0, carSY, camX, SP, L);   // пруды, болото, овраг, рельсы, кармашки, посевы
   // столбики по краям каждые 25 м (в 3D они объёмные и сбиваются, в картинку земли не рисуем)
   if (TILT.glGround) return;
   const sA = Math.floor((s0 - (H - carSY) / ppm) / 25) * 25, sB = s0 + carSY / ppm;
@@ -318,6 +323,7 @@ function treeInCell(i, j) {
   if (nearFord(s, 4)) return null;
   const stx = settlementAt(s, 25); if (stx && Math.abs(X - cx(s)) < (stx.type === 'town' ? 90 : stx.type === 'village' ? 55 : 25)) return null;
   const d = X - cx(s), side = d >= 0 ? 1 : -1, ad = Math.abs(d), edge = forestEdge(s, side);
+  if (typeof decorClear === 'function' && decorClear(s, d)) return null;   // вырубка под пруд, болото, просеку ЛЭП, железную дорогу
   let kind = 0;
   if (ad >= edge) { if (h0 > (ad > edge + DENSE_AFTER ? 0.9 : 0.45 + 0.4 * noise2(X / 28, s / 28))) return null; kind = 1; }       // лес: у дороги с прогалинами по шуму, дальше густой
   else if (ad >= edge - 2.5) { if (h0 > 0.5) return null; kind = 2; }                 // кусты на опушке
