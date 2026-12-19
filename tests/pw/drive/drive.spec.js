@@ -52,10 +52,12 @@ for (const R of RUNS) test(`трасса ${R.seed}, ${R.kmh} км/ч`, async ({ 
       if (f % 90 === 0) {
         GAME.t += 0; render(c, cv.width, cv.height); const gl = document.getElementById('gl'), W = Math.round(gl.width / 2), H = Math.round(gl.height / 2), k = gl.width / cv.width;
         small.width = W; small.height = H; sc.drawImage(gl, 0, 0, W, H); const d = sc.getImageData(0, 0, W, H).data, Lm = (x, y) => { const i = (y * W + x) * 4; return d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; };
-        const skip = new Set(); for (const [a, b] of F) { if (b < car.x - 30 || a > car.x + 200) continue; const ya = GL3D.project(cx(a), a, 0).y * k / 2, yb = GL3D.project(cx(b), b, 0).y * k / 2; for (let y = Math.floor(Math.min(ya, yb)) - 6; y <= Math.max(ya, yb) + 6; y++) skip.add(y); }
+        const skip = new Set(); for (const [a0, b] of F) { if (b < car.x - 30 || a0 > car.x + 200) continue; const a = Math.max(a0, car.x - 8), ya = GL3D.project(cx(a), a, 0).y * k / 2, yb = GL3D.project(cx(b), b, 0).y * k / 2; for (let y = Math.floor(Math.min(ya, yb)) - 6; y <= Math.max(ya, yb) + 6; y++) skip.add(y); }
         for (const t of traffic) { const yA = GL3D.project(tPos(t), t.s - t.len / 2 - 1, 0).y * k / 2, yB = GL3D.project(tPos(t), t.s + t.len / 2 + 1, 2).y * k / 2; for (let y = Math.floor(Math.min(yA, yB)) - 3; y <= Math.max(yA, yB) + 3; y++) skip.add(y); }
         { const yA = GL3D.project(LAT.X, car.x - 3, 0).y * k / 2, yB = GL3D.project(LAT.X, car.x + 3, 1.7).y * k / 2; for (let y = Math.floor(Math.min(yA, yB)) - 3; y <= Math.max(yA, yB) + 3; y++) skip.add(y); }
-        for (let y = Math.round(H * 0.18); y < Math.round(H * 0.95) - 2; y++) { if (skip.has(y)) continue;
+        // горизонт: край земли и низ полосы дальнего леса — прямая линия в любом кадре, это не шов на дороге; на низкой камере он ниже 18% кадра
+        const yHor = Math.max(H * 0.18, GL3D.project(cx(Math.min(TRACK_LEN, car.x + 450)), car.x + 450, 0).y * k / 2 + 6);
+        for (let y = Math.round(yHor); y < Math.round(H * 0.95) - 2; y++) { if (skip.has(y)) continue;
           // дорога в этой строке: от края до края по проекции
           const sRow = car.x + 0; let x0 = Math.round(W * 0.3), x1 = Math.round(W * 0.7); let pos = 0, neg = 0, n = 0;
           for (let x = x0; x <= x1; x += 2) { const g = Lm(x, y + 2) - Lm(x, y); n++; if (g > 16) pos++; else if (g < -16) neg++; }
